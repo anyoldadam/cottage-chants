@@ -26,23 +26,71 @@ export function momentLabel(id: string): string {
 
 export type BeatSegment = { text: string; beat: boolean };
 
+/** How many lines a chant may have. */
+export const LINES_MIN = 2;
+export const LINES_MAX = 8;
+export const LINE_MAX_LENGTH = 140;
+
+/** The words box, one chant line per line: blank lines dropped, the words themselves untouched. */
+export function wordsToLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+}
+
+/** What still needs filling in before a chant can be added, in plain words. Empty when it is ready. */
+export function chantProblems(input: {
+  playerName: string;
+  tune: string;
+  lines: readonly string[];
+}): string[] {
+  const problems: string[] = [];
+  if (input.playerName.trim().length === 0) problems.push("Say which player it's about.");
+  if (input.tune.trim().length === 0) problems.push("Say what tune it's sung to.");
+  if (input.lines.length < LINES_MIN) problems.push(`Write at least ${LINES_MIN} lines, one per line.`);
+  else if (input.lines.length > LINES_MAX) problems.push(`Keep it to ${LINES_MAX} lines at most.`);
+  else if (input.lines.some((l) => l.length > LINE_MAX_LENGTH))
+    problems.push(`Keep each line under ${LINE_MAX_LENGTH} characters.`);
+  return problems;
+}
+
+/** Swaps one chant line (counting only lines with words) in the words box, leaving the rest alone. */
+export function replaceLine(text: string, index: number, replacement: string): string {
+  let seen = -1;
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      if (line.trim().length === 0) return line;
+      seen += 1;
+      return seen === index ? replacement : line;
+    })
+    .join("\n");
+}
+
+// A beat is a whole word or phrase between two stars. Stars a fan typed inside a word ("f***")
+// are part of their words and are left alone.
+const BEAT = /(?<![\p{L}\p{N}*])\*([^*\s](?:[^*]*[^*\s])?)\*(?![\p{L}\p{N}*])/gu;
+
 /** Words wrapped in *stars* are the beats the crowd hits. */
 export function parseBeats(line: string): BeatSegment[] {
   const out: BeatSegment[] = [];
-  const re = /\*([^*]+)\*/g;
   let last = 0;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(line)) !== null) {
+  for (const m of line.matchAll(BEAT)) {
     if (m.index > last) out.push({ text: line.slice(last, m.index), beat: false });
     out.push({ text: m[1] ?? "", beat: true });
     last = m.index + m[0].length;
   }
-  if (last < line.length) out.push({ text: line.slice(last).replace(/\*/g, ""), beat: false });
+  if (last < line.length) out.push({ text: line.slice(last), beat: false });
   return out.filter((s) => s.text.length > 0);
 }
 
 export function stripBeats(line: string): string {
-  return line.replace(/\*/g, "").replace(/\s+/g, " ").trim();
+  return parseBeats(line)
+    .map((seg) => seg.text)
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /** A search link so fans can hear the original tune elsewhere. It is never played in the app. */
@@ -118,40 +166,4 @@ export function tidyBeats(line: string): string {
       return clean ? `${parts[1] ?? ""}*${clean}*${parts[3] ?? ""}` : token;
     })
     .join(" ");
-}
-
-const wordKey = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-
-/** The words the crowd hits in a set of chant lines, for putting the beats back after a hand edit. */
-export function beatWords(lines: readonly string[]): string[] {
-  const out = new Set<string>();
-  for (const line of lines) {
-    for (const seg of parseBeats(line)) {
-      if (!seg.beat) continue;
-      for (const word of seg.text.split(/\s+/)) {
-        const key = wordKey(word);
-        if (key) out.add(key);
-      }
-    }
-  }
-  return [...out];
-}
-
-/** A chant line as a fan edits it: the words only, spacing kept so typing is not disturbed. */
-export function plainWords(line: string): string {
-  return line.replace(/\*/g, "");
-}
-
-/** Puts the beat marks back on a hand-edited plain line: a word that was a beat stays a beat. */
-export function markBeats(plain: string, beats: readonly string[]): string {
-  const known = new Set(beats);
-  return plainWords(plain)
-    .split(/(\s+)/)
-    .map((token) => {
-      const parts = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(token);
-      const core = parts?.[2] ?? "";
-      if (!parts || !core || !known.has(wordKey(core))) return token;
-      return `${parts[1] ?? ""}*${core}*${parts[3] ?? ""}`;
-    })
-    .join("");
 }

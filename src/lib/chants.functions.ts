@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { draftChant } from "./ai.server";
-import { STANDS } from "./chant-format";
+import { checkRhythm } from "./ai.server";
+import { LINE_MAX_LENGTH, LINES_MAX, LINES_MIN, STANDS } from "./chant-format";
 import {
   castVote,
   fetchChant,
@@ -15,10 +15,8 @@ import { fetchClassicRow } from "./classics.server";
 import { getFootball } from "./football.server";
 import { chantToSong, classicToSong } from "./song";
 
-const mood = z.enum(["proud", "funny", "defiant"]);
-const moment = z.enum(["kick_off", "first_corner", "after_goal"]);
 const deviceId = z.string().trim().min(8).max(64);
-const line = z.string().trim().min(1).max(140);
+const line = z.string().trim().min(1).max(LINE_MAX_LENGTH);
 
 export const getHome = createServerFn({ method: "GET" }).handler(async () => {
   const { football, fixture, chants } = await loadFixtureAndSheet();
@@ -66,22 +64,18 @@ export const getMatchday = createServerFn({ method: "GET" })
     return { fixture, song: song ? chantToSong(song) : null, isSong: song !== null };
   });
 
-export const draftChantFn = createServerFn({ method: "POST" })
+/** Optional rhythm help, only when the fan asks. It returns notes and suggestions and saves nothing. */
+export const checkRhythmFn = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
       .object({
-        playerName: z.string().trim().min(1).max(80),
-        isCurrent: z.boolean(),
-        position: z.string().max(20).nullable(),
-        tune: z.string().trim().min(1).max(120),
-        idea: z.string().trim().min(3).max(500),
-        mood,
-        mode: z.enum(["new", "punchier"]),
-        currentLines: z.array(z.string().max(160)).max(6),
+        playerName: z.string().trim().max(80),
+        tune: z.string().trim().max(120),
+        lines: z.array(line).min(1).max(LINES_MAX),
       })
       .parse(d),
   )
-  .handler(async ({ data }) => draftChant(data));
+  .handler(async ({ data }) => checkRhythm(data));
 
 export const saveChant = createServerFn({ method: "POST" })
   .inputValidator((d) =>
@@ -91,13 +85,9 @@ export const saveChant = createServerFn({ method: "POST" })
         isCurrent: z.boolean(),
         fplPlayerId: z.number().int().nullable(),
         tune: z.string().trim().min(1).max(120),
-        idea: z.string().trim().max(500),
-        mood,
-        lines: z.array(line).min(2).max(6),
+        lines: z.array(line).min(LINES_MIN).max(LINES_MAX),
         authorName: z.string().trim().max(60),
-        singMoment: moment,
         deviceId,
-        confirmSimilar: z.boolean(),
       })
       .parse(d),
   )

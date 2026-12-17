@@ -235,17 +235,13 @@ export type SaveInput = {
   isCurrent: boolean;
   fplPlayerId: number | null;
   tune: string;
-  idea: string;
-  mood: string;
+  /** The fan's words, saved exactly as given. */
   lines: string[];
   authorName: string;
-  singMoment: string;
   deviceId: string;
-  confirmSimilar: boolean;
 };
 export type SaveOutcome =
-  | { status: "saved"; id: string }
-  | { status: "similar"; matches: SimilarMatch[] }
+  | { status: "saved"; id: string; similar: SimilarMatch[] }
   | { status: "rejected"; message: string }
   | { status: "error"; message: string };
 
@@ -276,68 +272,90 @@ async function embedMissingSongs(): Promise<void> {
   );
 }
 
-export async function saveChantWithChecks(input: SaveInput): Promise<SaveOutcome> {
-  let embedding: string;
+/** The safety check. If the checker can't be reached the chant is still saved, and that is logged. */
+async function safetyCheck(lines: string[]): Promise<{ ok: boolean; reason: string }> {
   try {
-    const [check, vector] = await Promise.all([checkWords(input.lines), embedWords(input.lines)]);
-    if (!check.ok) {
-      return {
-        status: "rejected",
-        message:
-          check.reason ||
-          "Sorry, those words can't go on the Song Sheet. Try a cleaner angle about the player.",
-      };
-    }
-    embedding = vector;
-    if (!input.confirmSimilar) await embedMissingSongs();
+    return await checkWords(lines);
   } catch (err) {
-    return { status: "error", message: aiErrorMessage(err) };
+    console.error("[chants] words check unavailable, saving unchecked:", aiErrorMessage(err));
+    return { ok: true, reason: "" };
   }
+}
 
-  if (!input.confirmSimilar) {
-    const { data: matches, error } = await supabaseAdmin.rpc("match_similar_songs", {
+/** The similar-song warning. It is only ever a warning: any failure here leaves the save alone. */
+async function similarSongs(
+  lines: string[],
+): Promise<{ embedding: string | null; matches: SimilarMatch[] }> {
+  let embedding: string | null = null;
+  try {
+    embedding = await embedWords(lines);
+    await embedMissingSongs();
+    const { data, error } = await supabaseAdmin.rpc("match_similar_songs", {
       query_embedding: embedding,
       match_threshold: SIMILARITY_THRESHOLD,
       match_count: 3,
     });
     if (error) console.error("[similar] check failed", error.message);
-    if (matches && matches.length > 0) {
-      return {
-        status: "similar",
-        matches: matches.map((m) => ({
-          id: m.id,
-          kind: m.kind === "classic" ? "classic" : "chant",
-          title: m.title,
-          lines: linesSchema.parse(m.lines).map(stripBeats),
-        })),
-      };
-    }
+    const matches = (data ?? []).map(
+      (m): SimilarMatch => ({
+        id: m.id,
+        kind: m.kind === "classic" ? "classic" : "chant",
+        title: m.title,
+        lines: linesSchema.parse(m.lines).map(stripBeats),
+      }),
+    );
+    return { embedding, matches };
+  } catch (err) {
+    console.error("[similar] check skipped:", err instanceof Error ? err.message : err);
+    return { embedding, matches: [] };
+  }
+}
+
+/**
+ * Saves a fan's chant with the words exactly as typed. Only the safety check can decline it; the
+ * similar-song check, the event log and ClickHouse can all fail without stopping the save.
+ */
+export async function saveChantWithChecks(input: SaveInput): Promise<SaveOutcome> {
+  const [check, similar] = await Promise.all([safetyCheck(input.lines), similarSongs(input.lines)]);
+  if (!check.ok) {
+    return {
+      status: "rejected",
+      message:
+        check.reason ||
+        "Sorry, those words can't go on the Song Sheet. Try a cleaner angle about the player.",
+    };
   }
 
-  const fixture = await resolveFixture(await getFootball());
-  const { data: row, error } = await supabaseAdmin
-    .from("chants")
-    .insert({
-      player_name: input.playerName,
-      player_is_current: input.isCurrent,
-      fpl_player_id: input.fplPlayerId,
-      tune: input.tune,
-      idea: input.idea,
-      mood: input.mood,
-      lines: input.lines,
-      author_name: input.authorName || "A Fulham fan",
-      fixture_id: fixture.id,
-      sing_moment: input.singMoment,
-      embedding,
-    })
-    .select("id, player_name, outlet_id, fixture_id")
-    .single();
-  if (!row) {
-    console.error("[chants] insert failed", error?.message);
+  try {
+    const fixture = await resolveFixture(await getFootball());
+    const { data: row, error } = await supabaseAdmin
+      .from("chants")
+      .insert({
+        player_name: input.playerName,
+        player_is_current: input.isCurrent,
+        fpl_player_id: input.fplPlayerId,
+        tune: input.tune,
+        lines: input.lines,
+        author_name: input.authorName || "A Fulham fan",
+        fixture_id: fixture.id,
+        ...(similar.embedding ? { embedding: similar.embedding } : {}),
+      })
+      .select("id, player_name, outlet_id, fixture_id")
+      .single();
+    if (!row) {
+      console.error("[chants] insert failed", error?.message);
+      return { status: "error", message: "We couldn't save your chant. Please try again." };
+    }
+    try {
+      await recordEvent({ type: "chant_created", chant: row, deviceId: input.deviceId });
+    } catch (err) {
+      console.error("[chants] saved, but the event was not logged", err);
+    }
+    return { status: "saved", id: row.id, similar: similar.matches };
+  } catch (err) {
+    console.error("[chants] save failed", err);
     return { status: "error", message: "We couldn't save your chant. Please try again." };
   }
-  await recordEvent({ type: "chant_created", chant: row, deviceId: input.deviceId });
-  return { status: "saved", id: row.id };
 }
 
 export type VoteOutcome =

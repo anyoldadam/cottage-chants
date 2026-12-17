@@ -36,7 +36,7 @@ export const Route = createFileRoute("/")({
 });
 
 const STEPS = [
-  { n: "1", to: "/write", title: "Write it", text: "Pick a player and a tune. Get new words in seconds." },
+  { n: "1", to: "/write", title: "Write it", text: "Pick a player and a tune. Type your own words." },
   { n: "2", to: "/song-sheet", title: "Pick it", text: "Back the chant you'd sing. Top one wins the match." },
   { n: "3", to: "/classics", title: "Learn it", text: "Words, beats and the tune. Old songs and new." },
   { n: "4", to: "/matchday", title: "Sing it", text: "Big lyrics on your phone, and when to start." },

@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect } from "react";
 
 import { ChantWords } from "@/components/ChantWords";
 import { PageHeading } from "@/components/SiteShell";
@@ -7,6 +8,7 @@ import { VoteButton } from "@/components/VoteButton";
 import { formatKickoff } from "@/lib/chant-format";
 import { songSheetQuery } from "@/lib/queries";
 import { BTN_ACCENT } from "@/lib/ui";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/song-sheet")({
   head: () => ({
@@ -25,6 +27,11 @@ export const Route = createFileRoute("/song-sheet")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  // Set after "Add to the Song Sheet", so the new chant is brought into view.
+  validateSearch: (search: Record<string, unknown>): { added?: string } => {
+    const added = search["added"];
+    return typeof added === "string" && /^[0-9a-f-]{36}$/i.test(added) ? { added } : {};
+  },
   loader: ({ context }) => context.queryClient.ensureQueryData(songSheetQuery),
   component: SongSheet,
 });
@@ -32,6 +39,17 @@ export const Route = createFileRoute("/song-sheet")({
 function SongSheet() {
   const { data } = useSuspenseQuery(songSheetQuery);
   const { fixture, chants, songId } = data;
+  const { added } = Route.useSearch();
+  const justAdded = added && chants.some((c) => c.id === added) ? added : null;
+  // The page settles at the top after it opens, so bring the new chant into view just after that.
+  useEffect(() => {
+    if (!justAdded) return;
+    const timer = window.setTimeout(
+      () => document.getElementById(`chant-${justAdded}`)?.scrollIntoView({ block: "center" }),
+      150,
+    );
+    return () => window.clearTimeout(timer);
+  }, [justAdded]);
   const title = fixture.confirmed
     ? fixture.isHome
       ? `Fulham v ${fixture.opponentName}`
@@ -57,7 +75,19 @@ function SongSheet() {
       ) : (
         <ol>
           {chants.map((chant, i) => (
-            <li key={chant.id} className="border-b-2 border-foreground px-4 py-6">
+            <li
+              key={chant.id}
+              id={`chant-${chant.id}`}
+              className={cn(
+                "border-b-2 border-foreground px-4 py-6",
+                chant.id === justAdded && "border-l-8 border-l-accent",
+              )}
+            >
+              {chant.id === justAdded ? (
+                <p role="status" className="kicker mb-3 text-accent">
+                  Added to the Song Sheet
+                </p>
+              ) : null}
               <div className="flex items-baseline justify-between gap-3">
                 <p className="kicker min-w-0 truncate text-muted-foreground">
                   <span className="text-foreground">No. {i + 1}</span> · {chant.player_name}

@@ -1,27 +1,25 @@
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Plus, RefreshCw, Trash2, Zap } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import { BeatsKey, ChantWords } from "@/components/ChantWords";
+import { BeatsKey, ChantLine } from "@/components/ChantWords";
 import { PageHeading } from "@/components/SiteShell";
+import type { RhythmLine } from "@/lib/ai.server";
 import {
-  beatWords,
-  markBeats,
-  MOMENTS,
-  MOODS,
-  plainWords,
-  type Moment,
-  type Mood,
+  chantProblems,
+  LINE_MAX_LENGTH,
+  LINES_MAX,
+  LINES_MIN,
+  replaceLine,
+  wordsToLines,
 } from "@/lib/chant-format";
-import { draftChantFn, saveChant } from "@/lib/chants.functions";
-import type { SimilarMatch } from "@/lib/chants.server";
+import { checkRhythmFn, saveChant } from "@/lib/chants.functions";
 import { getDeviceId } from "@/lib/device";
-import { squadQuery } from "@/lib/queries";
+import { homeQuery, nowQuery, songSheetQuery, squadQuery } from "@/lib/queries";
 import { findSquadPlayer } from "@/lib/squad-match";
-import { BTN, BTN_ACCENT, BTN_OUTLINE, FIELD, LABEL } from "@/lib/ui";
+import { BTN_ACCENT, FIELD, LABEL } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/write")({
@@ -30,12 +28,12 @@ export const Route = createFileRoute("/write")({
       { title: "Write a Fulham chant | Cottage Chants" },
       {
         name: "description",
-        content: "Pick a Fulham player and a tune, describe your idea, and get new words the crowd can pick up.",
+        content: "Pick a Fulham player and a tune, type your own words, and put your chant on the Song Sheet.",
       },
       { property: "og:title", content: "Write a Fulham chant | Cottage Chants" },
       {
         property: "og:description",
-        content: "Pick a Fulham player and a tune, describe your idea, and get new words the crowd can pick up.",
+        content: "Pick a Fulham player and a tune, type your own words, and put your chant on the Song Sheet.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -84,11 +82,6 @@ function Toggle<T extends string>({
   );
 }
 
-/** How long the fan waits for a draft before being told to try again. */
-const DRAFT_LIMIT_MS = 20_000;
-const BUSY_TEXT = "Busy, try again in a minute";
-const PROGRESS = ["Finding the rhythm…", "Counting the syllables…", "Trying it out on the terrace…"];
-
 const ERA = [
   { id: "current", label: "Current player" },
   { id: "former", label: "Former player" },
@@ -98,6 +91,7 @@ function Write() {
   const { data: squadData } = useSuspenseQuery(squadQuery);
   const squad = squadData.squad;
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   // Arriving from "Write a new one for [player]": pick them from the squad, or type them as a former player.
   const search = Route.useSearch();
@@ -107,132 +101,103 @@ function Write() {
   const [playerId, setPlayerId] = useState(inSquad ? String(inSquad.id) : "");
   const [typedName, setTypedName] = useState(asked && !inSquad ? asked : "");
   const [tune, setTune] = useState("");
-  const [idea, setIdea] = useState("");
-  const [mood, setMood] = useState<Mood>("proud");
-  const [lines, setLines] = useState<string[]>([]);
-  // The beat words from the writer's draft: they stay marked while the fan edits plain words.
-  const [beats, setBeats] = useState<string[]>([]);
-  const [drafting, setDrafting] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const attempt = useRef(0);
-  const [notice, setNotice] = useState<{ reason: string; suggestion: string } | null>(null);
-  const [errorText, setErrorText] = useState<string | null>(null);
+  // The fan's own words, one chant line per line. Nothing but the fan ever changes this.
+  const [words, setWords] = useState("");
   const [authorName, setAuthorName] = useState("");
-  const [moment, setMoment] = useState<Moment>("kick_off");
-  const [similar, setSimilar] = useState<SimilarMatch[] | null>(null);
+  // Once the fan has pressed the button, show what is still missing and clear it as they fill it in.
+  const [attempted, setAttempted] = useState(false);
+  const [declined, setDeclined] = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const [help, setHelp] = useState<{ overall: string; lines: RhythmLine[] } | null>(null);
+  const [helpError, setHelpError] = useState<string | null>(null);
 
   const picked = squad.find((p) => String(p.id) === playerId) ?? null;
   const useList = era === "current" && squad.length > 0;
   const playerName = (useList ? (picked?.displayName ?? "") : typedName).trim();
-  const ready = playerName.length > 0 && tune.trim().length > 0 && idea.trim().length >= 3;
+  const lines = wordsToLines(words);
 
-  const draftFn = useServerFn(draftChantFn);
-  const draft = useMutation({
-    mutationFn: (mode: "new" | "punchier") =>
-      draftFn({
-        data: {
-          playerName,
-          isCurrent: era === "current",
-          position: useList ? (picked?.position ?? null) : null,
-          tune,
-          idea,
-          mood,
-          mode,
-          currentLines: lines.filter((l) => l.trim().length > 0),
-        },
-      }),
+  const checkFn = useServerFn(checkRhythmFn);
+  const check = useMutation({
+    mutationFn: () =>
+      checkFn({ data: { playerName, tune: tune.trim(), lines: lines.slice(0, LINES_MAX) } }),
     onMutate: () => {
-      setNotice(null);
-      setErrorText(null);
-      setSimilar(null);
-      setProgress(0);
-      setDrafting(true);
-      attempt.current += 1;
-      return { attempt: attempt.current };
+      setHelp(null);
+      setHelpError(null);
     },
-    onSuccess: (result, _mode, started) => {
-      // A newer press replaces this one. A late answer to the latest press is still shown.
-      if (started.attempt !== attempt.current) return;
-      setDrafting(false);
-      setErrorText(null);
-      if (result.status === "ok") {
-        setLines(result.lines);
-        setBeats(beatWords(result.lines));
-      } else if (result.status === "declined") {
-        setNotice({ reason: result.reason, suggestion: result.suggestion });
-      } else setErrorText(result.message);
+    onSuccess: (result) => {
+      if (result.status === "ok") setHelp({ overall: result.overall, lines: result.lines });
+      else setHelpError(result.message);
     },
-    onError: (_err, _mode, started) => {
-      if (started?.attempt !== attempt.current) return;
-      setDrafting(false);
-      setErrorText("Something went wrong. Please try again.");
-    },
+    onError: () => setHelpError("The rhythm check isn't answering right now. Your words are safe."),
   });
-
-  // While a draft is being written: move the progress text on, and stop waiting after 20 seconds.
-  useEffect(() => {
-    if (!drafting) return;
-    const tick = window.setInterval(
-      () => setProgress((p) => Math.min(p + 1, PROGRESS.length - 1)),
-      4000,
-    );
-    const limit = window.setTimeout(() => {
-      setDrafting(false);
-      setErrorText(BUSY_TEXT);
-    }, DRAFT_LIMIT_MS);
-    return () => {
-      window.clearInterval(tick);
-      window.clearTimeout(limit);
-    };
-  }, [drafting]);
-  const progressText = PROGRESS[progress] ?? PROGRESS[0];
 
   const saveFn = useServerFn(saveChant);
   const save = useMutation({
-    mutationFn: (confirmSimilar: boolean) =>
+    mutationFn: () =>
       saveFn({
         data: {
           playerName,
           isCurrent: era === "current",
           fplPlayerId: useList ? (picked?.id ?? null) : null,
-          tune,
-          idea,
-          mood,
-          lines: lines.map((l) => l.trim()).filter((l) => l.length > 0),
-          authorName,
-          singMoment: moment,
+          tune: tune.trim(),
+          lines,
+          authorName: authorName.trim(),
           deviceId: getDeviceId(),
-          confirmSimilar,
         },
       }),
-    onMutate: () => setErrorText(null),
     onSuccess: async (result) => {
-      if (result.status === "saved") {
-        toast.success("Your chant is on the Song Sheet");
-        await navigate({ to: "/chant/$id", params: { id: result.id } });
-      } else if (result.status === "similar") setSimilar(result.matches);
-      else setErrorText(result.message);
+      if (result.status === "rejected") return setDeclined(result.message);
+      if (result.status === "error") return setErrorText(result.message);
+      toast.success("Added to the Song Sheet");
+      const first = result.similar[0];
+      if (first) {
+        // A warning only: the chant is already saved.
+        toast.warning("Sounds familiar", {
+          description: `Your chant is on the sheet. It's close to ${first.kind === "classic" ? "a classic" : "a chant"} we already have: ${first.title}.`,
+          duration: 10_000,
+        });
+      }
+      queryClient.removeQueries({ queryKey: songSheetQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: homeQuery.queryKey });
+      void queryClient.invalidateQueries({ queryKey: nowQuery.queryKey });
+      await navigate({ to: "/song-sheet", search: { added: result.id } });
     },
     onError: () => setErrorText("We couldn't save your chant. Please try again."),
   });
 
-  const cleanLines = lines.map((l) => l.trim()).filter((l) => l.length > 0);
-  const canSave = ready && cleanLines.length >= 2 && cleanLines.length <= 6;
-  const busy = drafting || save.isPending;
-  const setLine = (i: number, value: string) =>
-    setLines((prev) => prev.map((l, j) => (j === i ? markBeats(value, beats) : l)));
+  const problems = attempted ? chantProblems({ playerName, tune, lines }) : [];
+  const submit = () => {
+    if (save.isPending) return;
+    setDeclined(null);
+    setErrorText(null);
+    setAttempted(true);
+    if (chantProblems({ playerName, tune, lines }).length === 0) save.mutate();
+  };
+
+  // Rhythm notes belong to the line they were written for: once the fan changes a line, its note goes.
+  const notes = (help?.lines ?? [])
+    .map((note, i) => {
+      const current = lines[i];
+      if (current === note.line) return { ...note, i, used: false };
+      if (note.suggestion !== null && current === note.suggestion) return { ...note, i, used: true };
+      return null;
+    })
+    .filter((n) => n !== null);
+  const open = notes.filter((n) => !n.used && n.suggestion !== null).length;
 
   return (
     <div>
       <PageHeading step="Step 1 · Write it" title="Write a chant">
-        Every chant is about a Fulham player, sung to a tune the crowd already knows. New words only.
+        Your words, your chant. Say who it's about and what tune it goes to, then type it the way
+        you'd sing it.
       </PageHeading>
 
       <form
+        noValidate
         className="space-y-6 px-4 py-6"
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready && !busy) draft.mutate("new");
+          submit();
         }}
       >
         <div>
@@ -268,7 +233,7 @@ function Write() {
                   value={typedName}
                   maxLength={80}
                   onChange={(e) => setTypedName(e.target.value)}
-                  placeholder={era === "former" ? "Type the player's name" : "Type the player's name"}
+                  placeholder="Type the player's name"
                 />
                 {era === "current" ? (
                   <p className="mt-2 text-sm text-muted-foreground">
@@ -291,183 +256,148 @@ function Write() {
           />
         </label>
 
-        <label className="block">
-          <span className={LABEL}>What's the idea?</span>
-          <textarea
-            className={cn(FIELD, "min-h-28")}
-            value={idea}
-            maxLength={500}
-            onChange={(e) => setIdea(e.target.value)}
-            placeholder="What do you love about him? What should the whole ground be singing?"
-          />
-        </label>
-
         <div>
-          <span className={LABEL}>Mood</span>
-          <Toggle options={MOODS} value={mood} onChange={setMood} label="Mood" />
-        </div>
-
-        {lines.length === 0 ? (
-          <button type="submit" className={cn(BTN_ACCENT, "w-full text-2xl")} disabled={!ready || busy}>
-            {drafting ? progressText : "Write my chant"}
-          </button>
-        ) : null}
-      </form>
-
-      {notice ? (
-        <div role="alert" className="mx-4 mb-6 border-4 border-foreground p-4">
-          <p className="kicker text-accent">Not that one</p>
-          <p className="mt-2 font-bold">{notice.reason}</p>
-          <p className="mt-2 text-muted-foreground">Try this instead: {notice.suggestion}</p>
-        </div>
-      ) : null}
-      {errorText ? (
-        <div role="alert" className="mx-4 mb-6 border-4 border-accent p-4 font-bold">
-          {errorText}
-        </div>
-      ) : null}
-
-      {lines.length > 0 ? (
-        <section className="border-t-4 border-foreground px-4 py-6">
-          <h2 className="kicker text-accent">Your chant</h2>
-          <ChantWords lines={cleanLines} className="mt-3" />
-          <BeatsKey className="mt-3" />
-
-          <div className="mt-6 space-y-2">
-            <span className={LABEL}>Edit any line</span>
-            {lines.map((line, i) => (
-              <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                <input
-                  aria-label={`Line ${i + 1}`}
-                  className={FIELD}
-                  value={plainWords(line)}
-                  maxLength={140}
-                  onChange={(e) => setLine(i, e.target.value)}
-                />
-                <button
-                  type="button"
-                  aria-label={`Remove line ${i + 1}`}
-                  disabled={lines.length <= 2}
-                  onClick={() => setLines((prev) => prev.filter((_, j) => j !== i))}
-                  className="flex size-12 shrink-0 items-center justify-center border-2 border-foreground disabled:opacity-30"
-                >
-                  <Trash2 className="size-5" aria-hidden />
-                </button>
-              </div>
-            ))}
-            <p className="text-sm text-muted-foreground">
-              The beat words stay marked in red above as you edit. 2 to 6 lines.
+          <label className="block">
+            <span className="mb-2 block font-display text-3xl">Your words</span>
+            <textarea
+              className={cn(FIELD, "min-h-72 border-4 text-xl leading-relaxed font-bold")}
+              value={words}
+              rows={8}
+              maxLength={LINES_MAX * (LINE_MAX_LENGTH + 1) + 40}
+              onChange={(e) => setWords(e.target.value)}
+              placeholder={"Type your chant here,\none line per line"}
+            />
+          </label>
+          <div className="mt-2 flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
+            <p>
+              One line per line, {LINES_MIN} to {LINES_MAX} lines. They go on the sheet exactly as you
+              type them.
             </p>
-            {lines.length < 6 ? (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 text-sm font-bold underline underline-offset-4"
-                onClick={() => setLines((prev) => [...prev, ""])}
-              >
-                <Plus className="size-4" aria-hidden /> Add a line
-              </button>
-            ) : null}
+            <p
+              className={cn(
+                "shrink-0 font-bold",
+                lines.length > LINES_MAX ? "text-accent" : "text-foreground",
+              )}
+            >
+              {lines.length} {lines.length === 1 ? "line" : "lines"}
+            </p>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              className={cn(BTN_OUTLINE, "px-2 text-base")}
-              disabled={!ready || busy}
-              onClick={() => draft.mutate("new")}
-            >
-              <RefreshCw className="size-5" aria-hidden /> Regenerate
-            </button>
-            <button
-              type="button"
-              className={cn(BTN, "px-2 text-base")}
-              disabled={!ready || busy || cleanLines.length < 2}
-              onClick={() => draft.mutate("punchier")}
-            >
-              <Zap className="size-5" aria-hidden /> Make it punchier
-            </button>
-          </div>
-          <p role="status" className="mt-3 text-sm font-bold empty:hidden">
-            {drafting ? progressText : null}
-          </p>
+          <button
+            type="button"
+            className="mt-3 text-sm font-bold underline underline-offset-4 disabled:opacity-50"
+            disabled={lines.length === 0 || check.isPending}
+            onClick={() => check.mutate()}
+          >
+            {check.isPending ? "Finding the rhythm…" : "Want a hand with the rhythm?"}
+          </button>
+          {helpError ? (
+            <p role="status" className="mt-2 text-sm font-bold">
+              {helpError}
+            </p>
+          ) : null}
 
-          <div className="mt-8 space-y-6 border-t-2 border-foreground pt-6">
-            <label className="block">
-              <span className={LABEL}>Your name</span>
-              <input
-                className={FIELD}
-                value={authorName}
-                maxLength={60}
-                onChange={(e) => setAuthorName(e.target.value)}
-                placeholder="How you want to be credited"
-              />
-            </label>
-            <div>
-              <span className={LABEL}>When should we sing it?</span>
-              <Toggle options={MOMENTS} value={moment} onChange={setMoment} label="When to sing it" />
-            </div>
-
-            {similar ? (
-              <div role="alert" className="border-4 border-accent p-4">
-                <p className="kicker text-accent">Sounds familiar</p>
-                <p className="mt-2 font-bold">
-                  This is very close to {similar.length === 1 ? "a song" : "songs"} we already have:
+          {help && notes.length > 0 ? (
+            <details className="mt-3 border-2 border-foreground">
+              <summary className="cursor-pointer px-3 py-3 text-sm font-bold">
+                Rhythm check:{" "}
+                {open === 0
+                  ? "nothing to change"
+                  : `${open} ${open === 1 ? "suggestion" : "suggestions"}`}
+              </summary>
+              <div className="border-t-2 border-foreground px-3 py-4">
+                {help.overall ? <p className="text-sm">{help.overall}</p> : null}
+                <BeatsKey className="mt-2" />
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Suggestions sit beside your words. Nothing changes unless you tap "Use this".
                 </p>
-                <ul className="mt-3 space-y-3">
-                  {similar.map((m) => (
-                    <li key={m.id} className="text-sm">
-                      <span className="font-bold">
-                        {m.kind === "classic" ? "Classic" : "Chant"}: {m.title}
-                      </span>
-                      <span className="block text-muted-foreground">{m.lines.join(" / ")}</span>
-                      {m.kind === "chant" ? (
-                        <Link
-                          to="/chant/$id"
-                          params={{ id: m.id }}
-                          className="font-bold underline underline-offset-4"
-                        >
-                          See it and back it instead
-                        </Link>
+                <ol className="mt-4 space-y-5">
+                  {notes.map((n) => (
+                    <li key={n.i} data-line={n.i + 1}>
+                      <p className="kicker text-muted-foreground">
+                        Line {n.i + 1} ·{" "}
+                        <span className={n.fits || n.used ? "text-foreground" : "text-accent"}>
+                          {n.used ? "Changed" : n.fits ? "Fits the tune" : "Doesn't quite fit"}
+                        </span>
+                      </p>
+                      <p className="mt-1 font-display text-2xl wrap-break-word">
+                        <ChantLine line={n.used ? (n.suggestion ?? n.line) : n.marked} />
+                      </p>
+                      {n.used ? (
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          You used the suggestion. Your line was: {n.line}
+                        </p>
                       ) : (
-                        <Link
-                          to="/classics/$id"
-                          params={{ id: m.id }}
-                          className="font-bold underline underline-offset-4"
-                        >
-                          See the classic
-                        </Link>
+                        <>
+                          {n.note ? <p className="mt-1 text-sm">{n.note}</p> : null}
+                          {n.suggestion !== null ? (
+                            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-l-4 border-accent pl-3">
+                              <p className="min-w-0 text-base wrap-break-word">
+                                <span className="kicker block text-muted-foreground">Or try</span>
+                                {n.suggestion}
+                              </p>
+                              <button
+                                type="button"
+                                className="min-h-11 shrink-0 border-2 border-foreground px-3 text-sm font-extrabold tracking-wide uppercase"
+                                onClick={() => setWords((w) => replaceLine(w, n.i, n.suggestion ?? n.line))}
+                              >
+                                Use this
+                              </button>
+                            </div>
+                          ) : null}
+                        </>
                       )}
                     </li>
                   ))}
-                </ul>
-                <p className="mt-3 text-sm text-muted-foreground">
-                  Change a few lines, or post yours anyway.
-                </p>
-                <button
-                  type="button"
-                  className={cn(BTN, "mt-3 w-full")}
-                  disabled={!canSave || busy}
-                  onClick={() => save.mutate(true)}
-                >
-                  Post it anyway
-                </button>
+                </ol>
               </div>
-            ) : null}
+            </details>
+          ) : null}
+        </div>
 
-            <button
-              type="button"
-              className={cn(BTN_ACCENT, "w-full text-2xl")}
-              disabled={!canSave || busy}
-              onClick={() => {
-                setSimilar(null);
-                save.mutate(false);
-              }}
-            >
-              {save.isPending ? "Checking…" : "Add to the Song Sheet"}
-            </button>
+        <label className="block">
+          <span className={LABEL}>Your name (optional)</span>
+          <input
+            className={FIELD}
+            value={authorName}
+            maxLength={60}
+            onChange={(e) => setAuthorName(e.target.value)}
+            placeholder="How you want to be credited"
+          />
+        </label>
+
+        {problems.length > 0 ? (
+          <div role="alert" className="border-4 border-accent p-4 font-bold">
+            <ul className="space-y-1">
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
           </div>
-        </section>
-      ) : null}
+        ) : null}
+        {declined ? (
+          <div role="alert" className="border-4 border-foreground p-4">
+            <p className="kicker text-accent">Not that one</p>
+            <p className="mt-2 font-bold">{declined}</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Your words are still here. Change them and try again.
+            </p>
+          </div>
+        ) : null}
+        {errorText ? (
+          <div role="alert" className="border-4 border-accent p-4 font-bold">
+            {errorText}
+          </div>
+        ) : null}
+
+        <button
+          type="submit"
+          className={cn(BTN_ACCENT, "min-h-16 w-full text-2xl")}
+          disabled={save.isPending}
+        >
+          {save.isPending ? "Adding…" : "Add to the Song Sheet"}
+        </button>
+      </form>
     </div>
   );
 }

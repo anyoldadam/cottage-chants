@@ -244,18 +244,30 @@ describe("flag lettering", () => {
   });
 });
 
-describe("editing a drafted chant", () => {
-  const draft = ["*Robinson's* *running* down the *left*,", "He *never* will stop"];
-  it("shows plain words in the edit fields", async () => {
-    const { plainWords } = await import("@/lib/chant-format");
-    expect(plainWords(draft[0] ?? "")).toBe("Robinson's running down the left,");
+describe("a fan's own words", () => {
+  it("keeps every line exactly as typed, dropping only blank lines", async () => {
+    const { wordsToLines } = await import("@/lib/chant-format");
+    expect(wordsToLines("Oh Tommy Cairney,\n\nyou're  the ONE for me!\n  He's f***ing magic  \n")).toEqual([
+      "Oh Tommy Cairney,",
+      "you're  the ONE for me!",
+      "He's f***ing magic",
+    ]);
   });
-  it("keeps the beats on the same words after a hand edit", async () => {
-    const { beatWords, markBeats } = await import("@/lib/chant-format");
-    const beats = beatWords(draft);
-    expect(markBeats("Robinson's running up the left,", beats)).toBe(
-      "*Robinson's* *running* up the *left*,",
-    );
-    expect(markBeats("He flies down the wing ", beats)).toBe("He flies down the wing ");
+  it("asks for a player, a tune and 2 to 8 lines", async () => {
+    const { chantProblems } = await import("@/lib/chant-format");
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `Line ${i + 1}`);
+    expect(chantProblems({ playerName: "Tom Cairney", tune: "Sloop John B", lines: lines(2) })).toEqual([]);
+    expect(chantProblems({ playerName: "Tom Cairney", tune: "Sloop John B", lines: lines(8) })).toEqual([]);
+    expect(chantProblems({ playerName: "Tom Cairney", tune: "Sloop John B", lines: lines(1) })).toHaveLength(1);
+    expect(chantProblems({ playerName: "Tom Cairney", tune: "Sloop John B", lines: lines(9) })).toHaveLength(1);
+    expect(chantProblems({ playerName: " ", tune: "", lines: [] })).toHaveLength(3);
+  });
+  it("leaves asterisks a fan typed inside a word alone, on screen and in plain text", () => {
+    expect(parseBeats("He's f***ing magic, s***")).toEqual([{ text: "He's f***ing magic, s***", beat: false }]);
+    expect(stripBeats("He's f***ing *magic*")).toBe("He's f***ing magic");
+  });
+  it("uses a suggestion on one line only, and only that line", async () => {
+    const { replaceLine } = await import("@/lib/chant-format");
+    expect(replaceLine("One\n\nTwo is far too long\nThree", 1, "Two")).toBe("One\n\nTwo\nThree");
   });
 });

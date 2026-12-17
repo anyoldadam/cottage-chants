@@ -5,7 +5,8 @@ import { isRivalry, type ClassicDTO } from "./classics-filter";
 import { getManager, listClassicRows, type ClassicRow } from "./classics.server";
 import type { Football } from "./football.server";
 import { chantTitle } from "./song";
-import { buildAliases, matchCurrent, rankNow, type CurrentSubject } from "./squad-match";
+import { buildAliases, matchCurrent, norm, rankNow, type CurrentSubject } from "./squad-match";
+import { stripBeats } from "./chant-format";
 
 export type NowItem = {
   kind: "chant" | "classic";
@@ -87,8 +88,12 @@ export function buildNowItems(all: Everything, scores: Map<string, number>): Now
       createdAt: chant.created_at,
     });
   }
+  // A classic already on the sheet as a chant, word for word, is shown once.
+  const words = (lines: readonly string[]) => norm(lines.map(stripBeats).join(" "));
+  const onSheet = new Set(items.map((i) => words(i.lines)));
   for (const classic of all.classics) {
     if (classic.lines.length === 0 || isRivalry(classic)) continue;
+    if (onSheet.has(words(classic.lines))) continue;
     if (classic.subject_type !== "player" && classic.subject_type !== "manager") continue;
     const subject = matchCurrent(classic.subject, classic.nicknames, football.squad, manager, aliases);
     if (!subject) continue;

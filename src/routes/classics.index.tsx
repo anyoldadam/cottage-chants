@@ -11,6 +11,7 @@ import {
   filterClassics,
   isClassicFilter,
   isRivalry,
+  isStrongLanguage,
   type ClassicDTO,
   type ClassicFilter,
 } from "@/lib/classics-filter";
@@ -59,7 +60,10 @@ function ClassicCard({ song }: { song: ClassicDTO }) {
       <div className="flex flex-wrap items-center gap-2">
         <p className="kicker text-muted-foreground">About {song.subject}</p>
         {isRivalry(song) ? (
-          <p className="kicker bg-accent px-2 py-1 text-accent-foreground">Rivalry · strong language</p>
+          <p className="kicker bg-accent px-2 py-1 text-accent-foreground">Rivalry</p>
+        ) : null}
+        {isStrongLanguage(song) ? (
+          <p className="kicker border-2 border-foreground px-2 py-1">Strong language</p>
         ) : null}
       </div>
       <h2 className="font-display mt-2 text-3xl">

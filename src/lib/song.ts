@@ -12,6 +12,7 @@ export type Song = {
   plain: boolean;
   tune: string | null;
   moment: string | null;
+  flagUrl: string | null;
 };
 
 export function chantTitle(lines: readonly string[], playerName: string): string {
@@ -25,6 +26,7 @@ export function chantToSong(c: {
   lines: string[];
   tune: string;
   sing_moment: string;
+  flag_url: string | null;
 }): Song {
   return {
     kind: "chant",
@@ -35,6 +37,7 @@ export function chantToSong(c: {
     plain: false,
     tune: c.tune || null,
     moment: c.sing_moment,
+    flagUrl: c.flag_url,
   };
 }
 
@@ -44,6 +47,7 @@ export function classicToSong(c: {
   subject: string;
   lines: string[];
   tune: string;
+  flag_url: string | null;
 }): Song {
   return {
     kind: "classic",
@@ -54,5 +58,15 @@ export function classicToSong(c: {
     plain: true,
     tune: c.tune || null,
     moment: null,
+    flagUrl: c.flag_url,
   };
+}
+
+/**
+ * The words that go on a flag: the first line with end punctuation removed and swears masked.
+ * Classics are plain, so their asterisks are part of the words; chants use them to mark beats.
+ */
+export function flagWords(lines: readonly string[], plain: boolean): string {
+  const first = lines[0] ?? "";
+  return maskSwears((plain ? first : stripBeats(first)).replace(/[\s,.;:]+$/, "")).toUpperCase();
 }

@@ -115,7 +115,7 @@ export function buildQueue(all: Everything, matchSong: Song | null, scores: Map<
   const queue: Song[] = [];
   const seen = new Set<string>();
   const add = (song: Song | null) => {
-    // Rivalry songs (swearing, or aimed at a rival club) are never used in Live.
+    // Rivalry songs (aimed at a rival club) are never used in Live. Swearing alone is shown masked.
     if (song && isRivalryWords(song.lines.map(stripBeats))) return;
     if (!song || seen.has(`${song.kind}:${song.id}`)) return;
     seen.add(`${song.kind}:${song.id}`);

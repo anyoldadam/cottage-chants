@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { linesSchema, recordEvent } from "./chants.server";
 
 const COLS =
-  "id, title, subject, subject_type, category, tune, lines, note, source_url, tags, nicknames, created_at";
+  "id, title, subject, subject_type, category, tune, lines, note, source_url, tags, nicknames, flag_url, created_at";
 
 export type ClassicRow = {
   id: string;
@@ -20,6 +20,7 @@ export type ClassicRow = {
   source_url: string | null;
   tags: string[];
   nicknames: string[];
+  flag_url: string | null;
   created_at: string;
 };
 

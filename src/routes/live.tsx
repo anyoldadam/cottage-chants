@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ChantWords } from "@/components/ChantWords";
+import { Flag } from "@/components/Flag";
 import { STANDS, formatKickoff, matchMinute, type Stand } from "@/lib/chant-format";
 import { logSangIt } from "@/lib/chants.functions";
 import {
@@ -313,6 +314,16 @@ function Live() {
                 >
                   <Maximize2 className="size-5" aria-hidden /> Full screen
                 </Link>
+              </div>
+              <div className="mt-2">
+                <Flag
+                  kind={current.kind}
+                  id={current.id}
+                  lines={current.lines}
+                  flagUrl={current.flagUrl}
+                  path={current.kind === "classic" ? `/classics/${current.id}` : `/chant/${current.id}`}
+                  onDark
+                />
               </div>
             </>
           ) : (

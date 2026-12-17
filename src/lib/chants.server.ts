@@ -10,7 +10,7 @@ import { getFootball, type Football } from "./football.server";
 
 const SIMILARITY_THRESHOLD = 0.88;
 const CHANT_COLS =
-  "id, player_name, player_is_current, tune, idea, mood, lines, author_name, outlet_id, fixture_id, sing_moment, vote_count, nicknames, is_demo, created_at";
+  "id, player_name, player_is_current, tune, idea, mood, lines, author_name, outlet_id, fixture_id, sing_moment, vote_count, nicknames, is_demo, flag_url, created_at";
 const FIXTURE_COLS =
   "id, external_key, opponent_name, opponent_short, is_home, kickoff_at, gameweek";
 
@@ -31,6 +31,7 @@ export type ChantDTO = {
   vote_count: number;
   nicknames: string[];
   is_demo: boolean;
+  flag_url: string | null;
   created_at: string;
 };
 export type FixtureDTO = {
@@ -196,7 +197,8 @@ export type EventType =
   | "now_card_tap"
   | "live_moment"
   | "alert_sent"
-  | "alert_opened";
+  | "alert_opened"
+  | "flag_made";
 
 /** Every action lands in the one events table that the Noise Index will read. */
 export async function recordEvent(e: {

@@ -245,7 +245,7 @@ function Noise() {
         </ul>
       </Chart>
 
-      {season ? (
+      {season?.error ? null : season ? (
         <Chart
           title="Fulham's season"
           intro="Real results, read by ClickHouse straight from football-data.co.uk. Newest first."

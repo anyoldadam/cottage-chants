@@ -62,6 +62,7 @@ const classic = (over: Partial<ClassicDTO>): ClassicDTO => ({
   source_url: null,
   tags: [],
   nicknames: [],
+  flag_url: null,
   created_at: "2026-12-01T00:00:00Z",
   is_current: false,
   ...over,
@@ -87,6 +88,15 @@ describe("classics filters", () => {
   const base = { filter: "all" as const, q: "", showRivalry: false, squadKnown: true };
   it("hides rivalry chants by default", () => {
     expect(filterClassics(list, base).map((c) => c.id)).toEqual(["b", "c", "d"]);
+  });
+  it("shows a chant that only swears without the rivalry toggle", () => {
+    const muniz = classic({
+      id: "m",
+      title: "Rodrigo Muniz",
+      tags: ["Strong language"],
+      lines: ["He's f*cking magic, he really f*cking is"],
+    });
+    expect(filterClassics([muniz], base).map((c) => c.id)).toEqual(["m"]);
   });
   it("shows rivalry chants when the toggle is on", () => {
     expect(filterClassics(list, { ...base, showRivalry: true }).map((c) => c.id)).toContain("a");
@@ -147,7 +157,7 @@ describe("Sing them now order", () => {
 });
 
 import { alertText, autoMomentsDue, canAlert, matchPhase } from "@/lib/live";
-import { isRivalryWords, maskSwears } from "@/lib/mask";
+import { isRivalryWords, isStrongLanguageWords, maskSwears } from "@/lib/mask";
 
 describe("swear masking", () => {
   it("keeps the first letter and stars the rest, one per letter", () => {
@@ -158,10 +168,14 @@ describe("swear masking", () => {
   it("leaves clean words alone", () => {
     expect(maskSwears("Super Fulham FC, by the river")).toBe("Super Fulham FC, by the river");
   });
-  it("treats swearing or naming a rival club as rivalry", () => {
+  it("treats naming a rival club as rivalry, and swearing alone as strong language", () => {
     expect(isRivalryWords(["Super Fulham!", "F*ck Chelsea!"])).toBe(true);
     expect(isRivalryWords(["We hate Brentford"])).toBe(true);
     expect(isRivalryWords(["We are Fulham!"])).toBe(false);
+    const muniz = ["He's f*cking magic, he really f*cking is", "His name's Rodrigo, Rodrigo Muniz"];
+    expect(isRivalryWords(muniz)).toBe(false);
+    expect(isStrongLanguageWords(muniz)).toBe(true);
+    expect(isStrongLanguageWords(["We are Fulham!"])).toBe(false);
   });
 });
 
@@ -218,5 +232,14 @@ describe("beat marks from the chant writer", () => {
   });
   it("leaves whole-word beats and plain words alone", () => {
     expect(tidyBeats("*Eighty-two* minutes at *Everton*!")).toBe("*Eighty-two* minutes at *Everton*!");
+  });
+});
+
+import { flagWords } from "@/lib/song";
+
+describe("flag lettering", () => {
+  it("uses the first line, without beat marks, with swears masked", () => {
+    expect(flagWords(["We've got *Macaulay* Zepa,", "He'll score forever"], false)).toBe("WE'VE GOT MACAULAY ZEPA");
+    expect(flagWords(["F*ck Chelsea!"], true)).toBe("F*** CHELSEA!");
   });
 });

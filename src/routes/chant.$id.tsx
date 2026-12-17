@@ -3,6 +3,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 
 import { BeatsKey, ChantWords } from "@/components/ChantWords";
+import { Flag } from "@/components/Flag";
 import { ShareCard } from "@/components/ShareCard";
 import { VoteButton } from "@/components/VoteButton";
 import { momentLabel, tuneSearchUrl } from "@/lib/chant-format";
@@ -108,6 +109,14 @@ function ChantPage() {
         <p className="mt-4 text-sm text-muted-foreground">
           When to sing it: <span className="font-bold text-foreground">{momentLabel(chant.sing_moment)}</span>
         </p>
+      </section>
+
+      <section className="border-b-4 border-foreground px-4 py-6">
+        <h2 className="kicker text-accent">The flag</h2>
+        <p className="mt-1 mb-4 text-sm text-muted-foreground">
+          A terrace flag with the first line on it, to hang over the front of the stand.
+        </p>
+        <Flag kind="chant" id={chant.id} lines={chant.lines} flagUrl={chant.flag_url} path={`/chant/${chant.id}`} />
       </section>
 
       <section className="px-4 py-6">

@@ -3,10 +3,11 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 
 import { ChantWords } from "@/components/ChantWords";
+import { Flag } from "@/components/Flag";
 import { ShareCard } from "@/components/ShareCard";
 import { VoteButton } from "@/components/VoteButton";
 import { WordsButton } from "@/components/WordsForm";
-import { isRivalry } from "@/lib/classics-filter";
+import { isRivalry, isStrongLanguage } from "@/lib/classics-filter";
 import { maskSwears } from "@/lib/mask";
 import { classicQuery } from "@/lib/queries";
 import { BTN, BTN_ACCENT } from "@/lib/ui";
@@ -75,9 +76,10 @@ function ClassicPage() {
         <div className="flex flex-wrap items-center gap-2">
           <p className="kicker text-accent">About {song.subject}</p>
           {isRivalry(song) ? (
-            <p className="kicker bg-accent px-2 py-1 text-accent-foreground">
-              Rivalry · strong language
-            </p>
+            <p className="kicker bg-accent px-2 py-1 text-accent-foreground">Rivalry</p>
+          ) : null}
+          {isStrongLanguage(song) ? (
+            <p className="kicker border-2 border-foreground px-2 py-1">Strong language</p>
           ) : null}
         </div>
         <h1 className="font-display mt-2 text-5xl">{maskSwears(song.title)}</h1>
@@ -138,6 +140,16 @@ function ClassicPage() {
               filename: `cottage-chants-${song.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`,
             }}
           />
+        </section>
+      ) : null}
+
+      {hasWords ? (
+        <section className="border-t-4 border-foreground px-4 py-6">
+          <h2 className="kicker text-accent">The flag</h2>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">
+            A terrace flag with the first line on it, to hang over the front of the stand.
+          </p>
+          <Flag kind="classic" id={song.id} lines={song.lines} flagUrl={song.flag_url} path={`/classics/${song.id}`} />
         </section>
       ) : null}
     </article>

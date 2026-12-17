@@ -22,6 +22,7 @@ import { Route as AdminLiveRouteImport } from './routes/admin.live'
 import { Route as ChantIdRouteImport } from './routes/chant.$id'
 import { Route as ClassicsIndexRouteImport } from './routes/classics.index'
 import { Route as ClassicsIdRouteImport } from './routes/classics.$id'
+import { Route as ApiFlagsKindIdRouteImport } from './routes/api/flags.$kind.$id'
 import { Route as ApiPublicJobsLiveTickRouteImport } from './routes/api/public/jobs/live-tick'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +90,11 @@ const ClassicsIdRoute = ClassicsIdRouteImport.update({
   path: '/classics/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFlagsKindIdRoute = ApiFlagsKindIdRouteImport.update({
+  id: '/api/flags/$kind/$id',
+  path: '/api/flags/$kind/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicJobsLiveTickRoute = ApiPublicJobsLiveTickRouteImport.update({
   id: '/api/public/jobs/live-tick',
   path: '/api/public/jobs/live-tick',
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/classics/$id': typeof ClassicsIdRoute
   '/admin/': typeof AdminIndexRoute
   '/classics/': typeof ClassicsIndexRoute
+  '/api/flags/$kind/$id': typeof ApiFlagsKindIdRoute
   '/api/public/jobs/live-tick': typeof ApiPublicJobsLiveTickRoute
 }
 export interface FileRoutesByTo {
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   '/classics/$id': typeof ClassicsIdRoute
   '/admin': typeof AdminIndexRoute
   '/classics': typeof ClassicsIndexRoute
+  '/api/flags/$kind/$id': typeof ApiFlagsKindIdRoute
   '/api/public/jobs/live-tick': typeof ApiPublicJobsLiveTickRoute
 }
 export interface FileRoutesById {
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/classics/$id': typeof ClassicsIdRoute
   '/admin/': typeof AdminIndexRoute
   '/classics/': typeof ClassicsIndexRoute
+  '/api/flags/$kind/$id': typeof ApiFlagsKindIdRoute
   '/api/public/jobs/live-tick': typeof ApiPublicJobsLiveTickRoute
 }
 export interface FileRouteTypes {
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/classics/$id'
     | '/admin/'
     | '/classics/'
+    | '/api/flags/$kind/$id'
     | '/api/public/jobs/live-tick'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/classics/$id'
     | '/admin'
     | '/classics'
+    | '/api/flags/$kind/$id'
     | '/api/public/jobs/live-tick'
   id:
     | '__root__'
@@ -192,6 +203,7 @@ export interface FileRouteTypes {
     | '/classics/$id'
     | '/admin/'
     | '/classics/'
+    | '/api/flags/$kind/$id'
     | '/api/public/jobs/live-tick'
   fileRoutesById: FileRoutesById
 }
@@ -209,6 +221,7 @@ export interface RootRouteChildren {
   ClassicsIdRoute: typeof ClassicsIdRoute
   AdminIndexRoute: typeof AdminIndexRoute
   ClassicsIndexRoute: typeof ClassicsIndexRoute
+  ApiFlagsKindIdRoute: typeof ApiFlagsKindIdRoute
   ApiPublicJobsLiveTickRoute: typeof ApiPublicJobsLiveTickRoute
 }
 
@@ -305,6 +318,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClassicsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/flags/$kind/$id': {
+      id: '/api/flags/$kind/$id'
+      path: '/api/flags/$kind/$id'
+      fullPath: '/api/flags/$kind/$id'
+      preLoaderRoute: typeof ApiFlagsKindIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/jobs/live-tick': {
       id: '/api/public/jobs/live-tick'
       path: '/api/public/jobs/live-tick'
@@ -329,6 +349,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClassicsIdRoute: ClassicsIdRoute,
   AdminIndexRoute: AdminIndexRoute,
   ClassicsIndexRoute: ClassicsIndexRoute,
+  ApiFlagsKindIdRoute: ApiFlagsKindIdRoute,
   ApiPublicJobsLiveTickRoute: ApiPublicJobsLiveTickRoute,
 }
 export const routeTree = rootRouteImport

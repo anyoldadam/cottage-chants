@@ -49,7 +49,12 @@ export function containsSwear(text: string): boolean {
 
 const RIVALS = /\b(chelsea|qpr|queens park rangers|brentford)\b/i;
 
-/** Words that swear or go after a rival club count as Rivalry, whatever their tags say. */
+/** Words aimed at a rival club. Swearing alone is strong language, not rivalry. */
 export function isRivalryWords(lines: readonly string[]): boolean {
-  return lines.some((line) => containsSwear(line) || RIVALS.test(line));
+  return lines.some((line) => RIVALS.test(line));
+}
+
+/** Words that swear. They are shown masked, and still count everywhere unless also aimed at a rival. */
+export function isStrongLanguageWords(lines: readonly string[]): boolean {
+  return lines.some(containsSwear);
 }

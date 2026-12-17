@@ -1,4 +1,4 @@
-import { isRivalryWords } from "./mask";
+import { isRivalryWords, isStrongLanguageWords } from "./mask";
 import { norm } from "./squad-match";
 
 export type ClassicDTO = {
@@ -13,6 +13,7 @@ export type ClassicDTO = {
   source_url: string | null;
   tags: string[];
   nicknames: string[];
+  flag_url: string | null;
   created_at: string;
   /** True when the subject is in the current squad or is the current manager. */
   is_current: boolean;
@@ -30,12 +31,20 @@ export function isClassicFilter(value: unknown): value is ClassicFilter {
   return CLASSIC_FILTERS.some((f) => f.id === value);
 }
 
-/** Rivalry: tagged as such, or the words swear or target a rival club. Hidden until asked for. */
+/** Rivalry: tagged as such, or the words target a rival club. Hidden until asked for, never in Live. */
 export function isRivalry(c: Pick<ClassicDTO, "category" | "tags" | "lines">): boolean {
   return (
     c.category === "Rivalry" ||
     c.tags.some((t) => t.toLowerCase() === "rivalry") ||
     isRivalryWords(c.lines)
+  );
+}
+
+/** Strong language: the words swear. Shown masked; hidden only when the song is also Rivalry. */
+export function isStrongLanguage(c: Pick<ClassicDTO, "title" | "tags" | "lines">): boolean {
+  return (
+    c.tags.some((t) => t.toLowerCase() === "strong language") ||
+    isStrongLanguageWords([c.title, ...c.lines])
   );
 }
 

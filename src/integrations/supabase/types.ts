@@ -58,6 +58,7 @@ export type Database = {
           created_at: string
           embedding: string | null
           fixture_id: string | null
+          flag_url: string | null
           fpl_player_id: number | null
           id: string
           idea: string
@@ -78,6 +79,7 @@ export type Database = {
           created_at?: string
           embedding?: string | null
           fixture_id?: string | null
+          flag_url?: string | null
           fpl_player_id?: number | null
           id?: string
           idea?: string
@@ -97,6 +99,7 @@ export type Database = {
           created_at?: string
           embedding?: string | null
           fixture_id?: string | null
+          flag_url?: string | null
           fpl_player_id?: number | null
           id?: string
           idea?: string
@@ -208,6 +211,7 @@ export type Database = {
           category: string
           created_at: string
           embedding: string | null
+          flag_url: string | null
           id: string
           is_placeholder: boolean
           lines: NonNullable<Json>
@@ -227,6 +231,7 @@ export type Database = {
           category?: string
           created_at?: string
           embedding?: string | null
+          flag_url?: string | null
           id?: string
           is_placeholder?: boolean
           lines?: NonNullable<Json>
@@ -245,6 +250,7 @@ export type Database = {
           category?: string
           created_at?: string
           embedding?: string | null
+          flag_url?: string | null
           id?: string
           is_placeholder?: boolean
           lines?: NonNullable<Json>

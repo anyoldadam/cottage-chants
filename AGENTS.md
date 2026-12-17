@@ -28,3 +28,12 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Cottage Chants architecture
+
+- **Writes go through server functions.** Browsers only read; `src/lib/chants.functions.ts` validates input and `chants.server.ts` writes with the admin client. Why: there is no sign-in, so no table accepts direct writes.
+- **Every fan action calls `recordEvent`** (`chants.server.ts`) into the single `events` table. Why: Phase 3 (Noise Index on ClickHouse) reads only that table.
+- **Football data comes from `getFootball()`** (`football.server.ts`): FPL first, football-data.co.uk for results, openfootball as backup, cached in `api_cache`. It never throws. Why: every feature must work when an outside source fails.
+- **AI calls live in `ai.server.ts`** and use `@lovable.dev/ai-gateway`; failures map to plain-English messages via `aiErrorMessage`, with no retry loops.
+- **Beats are stored inline** as `*starred*` words in each chant line; render with `ChantLine`, strip with `stripBeats`. Why: fans can hand-edit beats in a plain text field.
+- **Outlets**: `outlets` table and `chants.outlet_id` / `events.outlet_id` already exist for Phase 2; add to them rather than creating parallel tables.

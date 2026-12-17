@@ -1,0 +1,313 @@
+import { z } from "zod";
+
+import { supabase } from "@/integrations/supabase/client";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+
+import { aiErrorMessage, checkWords, embedWords } from "./ai.server";
+import { pickSong, stripBeats } from "./chant-format";
+import { getFootball, type Football } from "./football.server";
+
+const SIMILARITY_THRESHOLD = 0.88;
+const CHANT_COLS =
+  "id, player_name, player_is_current, tune, idea, mood, lines, author_name, outlet_id, fixture_id, sing_moment, vote_count, created_at";
+const FIXTURE_COLS = "id, external_key, opponent_name, opponent_short, is_home, kickoff_at";
+
+const linesSchema = z.array(z.string()).catch([]);
+
+export type ChantDTO = {
+  id: string;
+  player_name: string;
+  player_is_current: boolean;
+  tune: string;
+  idea: string;
+  mood: string;
+  lines: string[];
+  author_name: string;
+  outlet_id: string | null;
+  fixture_id: string | null;
+  sing_moment: string;
+  vote_count: number;
+  created_at: string;
+};
+export type FixtureDTO = {
+  id: string;
+  opponentName: string;
+  opponentShort: string | null;
+  isHome: boolean;
+  kickoffAt: string | null;
+  confirmed: boolean;
+};
+export type ClassicDTO = {
+  id: string;
+  title: string;
+  tune: string;
+  lines: string[];
+  note: string | null;
+  is_placeholder: boolean;
+};
+
+type ChantRow = Omit<ChantDTO, "lines"> & { lines: unknown };
+function toChant(row: ChantRow): ChantDTO {
+  return { ...row, lines: linesSchema.parse(row.lines) };
+}
+
+type FixtureRow = {
+  id: string;
+  external_key: string;
+  opponent_name: string;
+  opponent_short: string | null;
+  is_home: boolean;
+  kickoff_at: string | null;
+};
+function toFixture(row: FixtureRow): FixtureDTO {
+  return {
+    id: row.id,
+    opponentName: row.opponent_name,
+    opponentShort: row.opponent_short,
+    isHome: row.is_home,
+    kickoffAt: row.kickoff_at,
+    confirmed: row.external_key !== "fallback-next",
+  };
+}
+
+/** The fixture the Song Sheet is for. Falls back to the last saved fixture, then to a generic one. */
+export async function resolveFixture(football: Football): Promise<FixtureDTO> {
+  const f = football.fixture;
+  if (f) {
+    const { data: existing } = await supabase
+      .from("fixtures")
+      .select(FIXTURE_COLS)
+      .eq("external_key", f.externalKey)
+      .maybeSingle();
+    const sameKickoff =
+      existing &&
+      (existing.kickoff_at === null ? f.kickoffAt === null : f.kickoffAt !== null) &&
+      (existing.kickoff_at === null ||
+        f.kickoffAt === null ||
+        Date.parse(existing.kickoff_at) === Date.parse(f.kickoffAt));
+    if (existing && sameKickoff) return toFixture(existing);
+    const { data: saved, error } = await supabaseAdmin
+      .from("fixtures")
+      .upsert(
+        {
+          external_key: f.externalKey,
+          source: f.source,
+          opponent_name: f.opponentName,
+          opponent_short: f.opponentShort,
+          is_home: f.isHome,
+          kickoff_at: f.kickoffAt,
+          gameweek: f.gameweek,
+        },
+        { onConflict: "external_key" },
+      )
+      .select(FIXTURE_COLS)
+      .single();
+    if (saved) return toFixture(saved);
+    console.error("[fixtures] save failed", error);
+    if (existing) return toFixture(existing);
+  }
+
+  const { data: latest } = await supabase
+    .from("fixtures")
+    .select(FIXTURE_COLS)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (latest) return toFixture(latest);
+
+  const { data: fallback, error } = await supabaseAdmin
+    .from("fixtures")
+    .upsert(
+      { external_key: "fallback-next", source: "fallback", opponent_name: "the next match" },
+      { onConflict: "external_key" },
+    )
+    .select(FIXTURE_COLS)
+    .single();
+  if (!fallback) throw new Error(`Could not set up a fixture: ${error?.message ?? "unknown"}`);
+  return toFixture(fallback);
+}
+
+export async function listChantsForFixture(fixtureId: string): Promise<ChantDTO[]> {
+  const { data, error } = await supabase
+    .from("chants")
+    .select(CHANT_COLS)
+    .eq("fixture_id", fixtureId)
+    .order("vote_count", { ascending: false })
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(toChant);
+}
+
+export async function fetchChant(id: string): Promise<ChantDTO | null> {
+  if (!z.string().uuid().safeParse(id).success) return null;
+  const { data, error } = await supabase.from("chants").select(CHANT_COLS).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toChant(data) : null;
+}
+
+export async function fetchFixtureById(id: string): Promise<FixtureDTO | null> {
+  const { data } = await supabase.from("fixtures").select(FIXTURE_COLS).eq("id", id).maybeSingle();
+  return data ? toFixture(data) : null;
+}
+
+export async function listClassics(): Promise<ClassicDTO[]> {
+  const { data, error } = await supabase
+    .from("classics")
+    .select("id, title, tune, lines, note, is_placeholder")
+    .order("sort_order", { ascending: true })
+    .order("title", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((c) => ({ ...c, lines: linesSchema.parse(c.lines) }));
+}
+
+export async function loadFixtureAndSheet() {
+  const football = await getFootball();
+  const fixture = await resolveFixture(football);
+  const chants = await listChantsForFixture(fixture.id);
+  return { football, fixture, chants, song: pickSong(chants) };
+}
+
+export type EventType = "chant_created" | "vote" | "share" | "embed_view" | "sang_it";
+
+/** Every action lands in the one events table that the Noise Index will read. */
+export async function recordEvent(e: {
+  type: EventType;
+  chant: Pick<ChantDTO, "id" | "player_name" | "outlet_id" | "fixture_id"> | null;
+  fixtureId?: string | null;
+  stand?: string | null;
+  matchMinute?: number | null;
+  deviceId?: string | null;
+}): Promise<void> {
+  const { error } = await supabaseAdmin.from("events").insert({
+    event_type: e.type,
+    chant_id: e.chant?.id ?? null,
+    player_name: e.chant?.player_name ?? null,
+    outlet_id: e.chant?.outlet_id ?? null,
+    fixture_id: e.fixtureId ?? e.chant?.fixture_id ?? null,
+    stand: e.stand ?? null,
+    match_minute: e.matchMinute ?? null,
+    device_id: e.deviceId ?? null,
+  });
+  if (error) console.error("[events] insert failed", error.message);
+}
+
+export type SimilarMatch = { id: string; kind: "chant" | "classic"; title: string; lines: string[] };
+export type SaveInput = {
+  playerName: string;
+  isCurrent: boolean;
+  fplPlayerId: number | null;
+  tune: string;
+  idea: string;
+  mood: string;
+  lines: string[];
+  authorName: string;
+  singMoment: string;
+  deviceId: string;
+  confirmSimilar: boolean;
+};
+export type SaveOutcome =
+  | { status: "saved"; id: string }
+  | { status: "similar"; matches: SimilarMatch[] }
+  | { status: "rejected"; message: string }
+  | { status: "error"; message: string };
+
+/** Real classics get an embedding the first time a chant is checked against them. */
+async function embedNewClassics(): Promise<void> {
+  const { data } = await supabaseAdmin
+    .from("classics")
+    .select("id, lines")
+    .is("embedding", null)
+    .eq("is_placeholder", false)
+    .limit(5);
+  for (const c of data ?? []) {
+    const lines = linesSchema.parse(c.lines);
+    if (lines.length === 0) continue;
+    const embedding = await embedWords(lines);
+    await supabaseAdmin.from("classics").update({ embedding }).eq("id", c.id);
+  }
+}
+
+export async function saveChantWithChecks(input: SaveInput): Promise<SaveOutcome> {
+  let embedding: string;
+  try {
+    const [check, vector] = await Promise.all([checkWords(input.lines), embedWords(input.lines)]);
+    if (!check.ok) {
+      return {
+        status: "rejected",
+        message:
+          check.reason ||
+          "Sorry, those words can't go on the Song Sheet. Try a cleaner angle about the player.",
+      };
+    }
+    embedding = vector;
+    if (!input.confirmSimilar) await embedNewClassics();
+  } catch (err) {
+    return { status: "error", message: aiErrorMessage(err) };
+  }
+
+  if (!input.confirmSimilar) {
+    const { data: matches, error } = await supabaseAdmin.rpc("match_similar_songs", {
+      query_embedding: embedding,
+      match_threshold: SIMILARITY_THRESHOLD,
+      match_count: 3,
+    });
+    if (error) console.error("[similar] check failed", error.message);
+    if (matches && matches.length > 0) {
+      return {
+        status: "similar",
+        matches: matches.map((m) => ({
+          id: m.id,
+          kind: m.kind === "classic" ? "classic" : "chant",
+          title: m.title,
+          lines: linesSchema.parse(m.lines).map(stripBeats),
+        })),
+      };
+    }
+  }
+
+  const fixture = await resolveFixture(await getFootball());
+  const { data: row, error } = await supabaseAdmin
+    .from("chants")
+    .insert({
+      player_name: input.playerName,
+      player_is_current: input.isCurrent,
+      fpl_player_id: input.fplPlayerId,
+      tune: input.tune,
+      idea: input.idea,
+      mood: input.mood,
+      lines: input.lines,
+      author_name: input.authorName || "A Fulham fan",
+      fixture_id: fixture.id,
+      sing_moment: input.singMoment,
+      embedding,
+    })
+    .select("id, player_name, outlet_id, fixture_id")
+    .single();
+  if (!row) {
+    console.error("[chants] insert failed", error?.message);
+    return { status: "error", message: "We couldn't save your chant. Please try again." };
+  }
+  await recordEvent({ type: "chant_created", chant: row, deviceId: input.deviceId });
+  return { status: "saved", id: row.id };
+}
+
+export type VoteOutcome =
+  | { status: "ok"; alreadyVoted: boolean }
+  | { status: "error"; message: string };
+
+export async function castVote(chantId: string, deviceId: string): Promise<VoteOutcome> {
+  const chant = await fetchChant(chantId);
+  if (!chant) return { status: "error", message: "That chant is no longer on the Song Sheet." };
+  const { error } = await supabaseAdmin
+    .from("votes")
+    .insert({ chant_id: chant.id, fixture_id: chant.fixture_id, device_id: deviceId });
+  if (error) {
+    if (error.code === "23505") return { status: "ok", alreadyVoted: true };
+    console.error("[votes] insert failed", error.message);
+    return { status: "error", message: "Your vote didn't go through. Please try again." };
+  }
+  await recordEvent({ type: "vote", chant, deviceId });
+  return { status: "ok", alreadyVoted: false };
+}

@@ -10,33 +10,91 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ClassicsRouteImport } from './routes/classics'
+import { Route as MatchdayRouteImport } from './routes/matchday'
+import { Route as SongSheetRouteImport } from './routes/song-sheet'
+import { Route as WriteRouteImport } from './routes/write'
+import { Route as ChantIdRouteImport } from './routes/chant.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClassicsRoute = ClassicsRouteImport.update({
+  id: '/classics',
+  path: '/classics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MatchdayRoute = MatchdayRouteImport.update({
+  id: '/matchday',
+  path: '/matchday',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SongSheetRoute = SongSheetRouteImport.update({
+  id: '/song-sheet',
+  path: '/song-sheet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WriteRoute = WriteRouteImport.update({
+  id: '/write',
+  path: '/write',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChantIdRoute = ChantIdRouteImport.update({
+  id: '/chant/$id',
+  path: '/chant/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/classics': typeof ClassicsRoute
+  '/matchday': typeof MatchdayRoute
+  '/song-sheet': typeof SongSheetRoute
+  '/write': typeof WriteRoute
+  '/chant/$id': typeof ChantIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/classics': typeof ClassicsRoute
+  '/matchday': typeof MatchdayRoute
+  '/song-sheet': typeof SongSheetRoute
+  '/write': typeof WriteRoute
+  '/chant/$id': typeof ChantIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/classics': typeof ClassicsRoute
+  '/matchday': typeof MatchdayRoute
+  '/song-sheet': typeof SongSheetRoute
+  '/write': typeof WriteRoute
+  '/chant/$id': typeof ChantIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    '/' | '/classics' | '/matchday' | '/song-sheet' | '/write' | '/chant/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/classics' | '/matchday' | '/song-sheet' | '/write' | '/chant/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/classics'
+    | '/matchday'
+    | '/song-sheet'
+    | '/write'
+    | '/chant/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ClassicsRoute: typeof ClassicsRoute
+  MatchdayRoute: typeof MatchdayRoute
+  SongSheetRoute: typeof SongSheetRoute
+  WriteRoute: typeof WriteRoute
+  ChantIdRoute: typeof ChantIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +106,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/classics': {
+      id: '/classics'
+      path: '/classics'
+      fullPath: '/classics'
+      preLoaderRoute: typeof ClassicsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/matchday': {
+      id: '/matchday'
+      path: '/matchday'
+      fullPath: '/matchday'
+      preLoaderRoute: typeof MatchdayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/song-sheet': {
+      id: '/song-sheet'
+      path: '/song-sheet'
+      fullPath: '/song-sheet'
+      preLoaderRoute: typeof SongSheetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/write': {
+      id: '/write'
+      path: '/write'
+      fullPath: '/write'
+      preLoaderRoute: typeof WriteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chant/$id': {
+      id: '/chant/$id'
+      path: '/chant/$id'
+      fullPath: '/chant/$id'
+      preLoaderRoute: typeof ChantIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ClassicsRoute: ClassicsRoute,
+  MatchdayRoute: MatchdayRoute,
+  SongSheetRoute: SongSheetRoute,
+  WriteRoute: WriteRoute,
+  ChantIdRoute: ChantIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

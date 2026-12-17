@@ -3,7 +3,7 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
-import { aiErrorMessage, checkWords, embedWords } from "./ai.server";
+import { aiErrorMessage, checkWords, embedMany, embedWords } from "./ai.server";
 import { syncEventsToClickHouse } from "./clickhouse.server";
 import { pickSong, stripBeats } from "./chant-format";
 import { getFootball, type Football } from "./football.server";
@@ -249,20 +249,31 @@ export type SaveOutcome =
   | { status: "rejected"; message: string }
   | { status: "error"; message: string };
 
-/** Real classics get an embedding the first time a chant is checked against them. */
-async function embedNewClassics(): Promise<void> {
-  const { data } = await supabaseAdmin
-    .from("classics")
-    .select("id, lines")
-    .is("embedding", null)
-    .eq("is_placeholder", false)
-    .limit(5);
-  for (const c of data ?? []) {
-    const lines = linesSchema.parse(c.lines);
-    if (lines.length === 0) continue;
-    const embedding = await embedWords(lines);
-    await supabaseAdmin.from("classics").update({ embedding }).eq("id", c.id);
-  }
+/**
+ * Any chant or approved classic that has words but no embedding yet gets one before a new chant
+ * is compared, so the similar-song warning covers the whole library.
+ */
+async function embedMissingSongs(): Promise<void> {
+  const [classics, chants] = await Promise.all([
+    supabaseAdmin.from("classics").select("id, lines").is("embedding", null).eq("status", "approved").limit(100),
+    supabaseAdmin.from("chants").select("id, lines").is("embedding", null).limit(100),
+  ]);
+  const todo = [
+    ...(classics.data ?? []).map((c) => ({ table: "classics" as const, id: c.id, lines: linesSchema.parse(c.lines) })),
+    ...(chants.data ?? []).map((c) => ({ table: "chants" as const, id: c.id, lines: linesSchema.parse(c.lines) })),
+  ]
+    .filter((s) => s.lines.length > 0)
+    .slice(0, 60);
+  if (todo.length === 0) return;
+  const vectors = await embedMany(todo.map((s) => s.lines));
+  await Promise.all(
+    todo.map(async (song, i) => {
+      const embedding = vectors[i];
+      if (!embedding) return;
+      const { error } = await supabaseAdmin.from(song.table).update({ embedding }).eq("id", song.id);
+      if (error) console.error("[similar] could not save an embedding", error.message);
+    }),
+  );
 }
 
 export async function saveChantWithChecks(input: SaveInput): Promise<SaveOutcome> {
@@ -278,7 +289,7 @@ export async function saveChantWithChecks(input: SaveInput): Promise<SaveOutcome
       };
     }
     embedding = vector;
-    if (!input.confirmSimilar) await embedNewClassics();
+    if (!input.confirmSimilar) await embedMissingSongs();
   } catch (err) {
     return { status: "error", message: aiErrorMessage(err) };
   }

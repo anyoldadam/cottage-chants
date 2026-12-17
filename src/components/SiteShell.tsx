@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BookOpen, Flame, Home, ListMusic, Megaphone, PenLine } from "lucide-react";
+import { BarChart3, BookOpen, Flame, Home, ListMusic, Megaphone, PenLine } from "lucide-react";
 import type { ReactNode } from "react";
 
 import clickhouseLogo from "@/assets/clickhouse-logo.webp.asset.json";
@@ -13,6 +13,7 @@ const TABS = [
   { to: "/song-sheet", label: "Pick", icon: ListMusic },
   { to: "/classics", label: "Learn", icon: BookOpen },
   { to: "/matchday", label: "Sing", icon: Megaphone },
+  { to: "/noise", label: "Noise", icon: BarChart3 },
 ] as const;
 
 export function SiteShell({ children }: { children: ReactNode }) {
@@ -74,13 +75,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 border-t-4 border-foreground bg-background"
       >
-        <ul className="mx-auto grid max-w-2xl grid-cols-6">
+        <ul className="mx-auto grid max-w-2xl grid-cols-7">
           {TABS.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <Link
                 to={to}
                 activeOptions={{ exact: to === "/" }}
-                className="flex flex-col items-center gap-1 py-2.5 text-[0.6875rem] font-extrabold tracking-wide text-muted-foreground uppercase"
+                className="flex flex-col items-center gap-1 py-2.5 text-[0.625rem] font-extrabold tracking-wide min-[26rem]:text-[0.6875rem] text-muted-foreground uppercase"
                 activeProps={{ className: "bg-foreground !text-background" }}
               >
                 <Icon className="size-5" aria-hidden />

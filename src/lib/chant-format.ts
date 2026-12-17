@@ -119,3 +119,39 @@ export function tidyBeats(line: string): string {
     })
     .join(" ");
 }
+
+const wordKey = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** The words the crowd hits in a set of chant lines, for putting the beats back after a hand edit. */
+export function beatWords(lines: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const line of lines) {
+    for (const seg of parseBeats(line)) {
+      if (!seg.beat) continue;
+      for (const word of seg.text.split(/\s+/)) {
+        const key = wordKey(word);
+        if (key) out.add(key);
+      }
+    }
+  }
+  return [...out];
+}
+
+/** A chant line as a fan edits it: the words only, spacing kept so typing is not disturbed. */
+export function plainWords(line: string): string {
+  return line.replace(/\*/g, "");
+}
+
+/** Puts the beat marks back on a hand-edited plain line: a word that was a beat stays a beat. */
+export function markBeats(plain: string, beats: readonly string[]): string {
+  const known = new Set(beats);
+  return plainWords(plain)
+    .split(/(\s+)/)
+    .map((token) => {
+      const parts = /^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u.exec(token);
+      const core = parts?.[2] ?? "";
+      if (!parts || !core || !known.has(wordKey(core))) return token;
+      return `${parts[1] ?? ""}*${core}*${parts[3] ?? ""}`;
+    })
+    .join("");
+}

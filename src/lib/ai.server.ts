@@ -26,20 +26,29 @@ async function completeJson(
   user: string,
   name: string,
   schema: Record<string, unknown>,
+  fastest = false,
 ): Promise<unknown> {
-  const stream = await streamChatCompletion({
-    model: "google/gemini-3.8-flash",
-    messages: [
-      { role: "system", content: system },
-      { role: "user", content: user },
-    ],
-    response_format: { type: "json_schema", json_schema: { name, schema, strict: true } },
-  });
+  const messages = [
+    { role: "system" as const, content: system },
+    { role: "user" as const, content: user },
+  ];
+  const response_format = {
+    type: "json_schema" as const,
+    json_schema: { name, schema, strict: true },
+  };
+  // Drafts use the fastest text model (about a second); the words check keeps the stronger one.
+  const stream = fastest
+    ? await streamChatCompletion({ model: "google/gemini-3.1-flash-lite", messages, response_format })
+    : await streamChatCompletion({ model: "google/gemini-3.8-flash", messages, response_format });
   let text = "";
   for await (const event of stream) {
     const delta = event.choices[0]?.delta.content;
     if (typeof delta === "string") text += delta;
   }
+  return parseJson(text);
+}
+
+function parseJson(text: string): unknown {
   const cleaned = text
     .trim()
     .replace(/^```(?:json)?/i, "")
@@ -47,6 +56,7 @@ async function completeJson(
     .trim();
   return JSON.parse(cleaned);
 }
+
 
 const RULES = `You write football terrace chants for Fulham FC fans at Craven Cottage. You write ORIGINAL new words to be sung to the rhythm and melody of an existing tune the fan names.
 
@@ -60,6 +70,7 @@ Rules you never break:
 - New words only. Never quote, reuse or lightly reword any line of the original song's lyrics, and do not use the original's title phrase.
 - Only use facts about the player that appear in the request. Never invent stats, goals, matches, transfers, ages, nationalities or quotes. With no facts given, sing about the shirt, the Cottage, the river, the Hammersmith End and the fans' love for the player.
 - No abuse or mockery of players, rival fans, rival clubs, officials or anyone else. Nothing discriminatory, sexual, violent or cruel. No swearing, including disguised swearing.
+- Decline only for the reasons in the line above. Never decline because the idea is unusual, playful or doesn't fit the player's position: write the chant from the fan's idea as given.
 - If the request asks for any of that, set declined to true, say why politely in one short sentence in decline_reason, offer a cleaner angle the fan could try in cleaner_angle, and return no lines.
 - Mark the beats: wrap in *asterisks* each whole word the crowd stresses or claps on, usually 2 to 4 per line. Never split a word into syllables with hyphens or put an asterisk inside a word.
 - British English. No emojis, hashtags, line numbers or stage directions.
@@ -120,7 +131,7 @@ export async function draftChant(input: DraftInput): Promise<DraftOutcome> {
     );
   }
   try {
-    const raw = draftResult.parse(await completeJson(RULES, parts.join("\n\n"), "chant", draftSchema));
+    const raw = draftResult.parse(await completeJson(RULES, parts.join("\n\n"), "chant", draftSchema, true));
     const lines = raw.lines
       .map((l) => tidyBeats(l.replace(/\s+/g, " ").trim()).slice(0, 140))
       .filter((l) => l.length > 0)
@@ -164,4 +175,18 @@ export async function embedWords(lines: string[]): Promise<string> {
   const vector = res.data[0]?.embedding;
   if (!Array.isArray(vector) || vector.length === 0) throw new Error("No embedding returned");
   return `[${vector.join(",")}]`;
+}
+
+/** Embeddings for several songs in one call, in the same order. Throws on AI failure. */
+export async function embedMany(songs: string[][]): Promise<string[]> {
+  if (songs.length === 0) return [];
+  const res = await generateEmbeddings({
+    model: "google/gemini-embedding-2",
+    input: songs.map((lines) => lines.map(stripBeats).join("\n")),
+  });
+  return songs.map((_, i) => {
+    const vector = res.data.find((d) => d.index === i)?.embedding ?? res.data[i]?.embedding;
+    if (!Array.isArray(vector) || vector.length === 0) throw new Error("No embedding returned");
+    return `[${vector.join(",")}]`;
+  });
 }

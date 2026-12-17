@@ -243,3 +243,19 @@ describe("flag lettering", () => {
     expect(flagWords(["F*ck Chelsea!"], true)).toBe("F*** CHELSEA!");
   });
 });
+
+describe("editing a drafted chant", () => {
+  const draft = ["*Robinson's* *running* down the *left*,", "He *never* will stop"];
+  it("shows plain words in the edit fields", async () => {
+    const { plainWords } = await import("@/lib/chant-format");
+    expect(plainWords(draft[0] ?? "")).toBe("Robinson's running down the left,");
+  });
+  it("keeps the beats on the same words after a hand edit", async () => {
+    const { beatWords, markBeats } = await import("@/lib/chant-format");
+    const beats = beatWords(draft);
+    expect(markBeats("Robinson's running up the left,", beats)).toBe(
+      "*Robinson's* *running* up the *left*,",
+    );
+    expect(markBeats("He flies down the wing ", beats)).toBe("He flies down the wing ");
+  });
+});

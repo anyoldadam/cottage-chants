@@ -2,12 +2,20 @@ import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Plus, RefreshCw, Trash2, Zap } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BeatsKey, ChantWords } from "@/components/ChantWords";
 import { PageHeading } from "@/components/SiteShell";
-import { MOMENTS, MOODS, type Moment, type Mood } from "@/lib/chant-format";
+import {
+  beatWords,
+  markBeats,
+  MOMENTS,
+  MOODS,
+  plainWords,
+  type Moment,
+  type Mood,
+} from "@/lib/chant-format";
 import { draftChantFn, saveChant } from "@/lib/chants.functions";
 import type { SimilarMatch } from "@/lib/chants.server";
 import { getDeviceId } from "@/lib/device";
@@ -76,6 +84,11 @@ function Toggle<T extends string>({
   );
 }
 
+/** How long the fan waits for a draft before being told to try again. */
+const DRAFT_LIMIT_MS = 20_000;
+const BUSY_TEXT = "Busy, try again in a minute";
+const PROGRESS = ["Finding the rhythm…", "Counting the syllables…", "Trying it out on the terrace…"];
+
 const ERA = [
   { id: "current", label: "Current player" },
   { id: "former", label: "Former player" },
@@ -97,6 +110,11 @@ function Write() {
   const [idea, setIdea] = useState("");
   const [mood, setMood] = useState<Mood>("proud");
   const [lines, setLines] = useState<string[]>([]);
+  // The beat words from the writer's draft: they stay marked while the fan edits plain words.
+  const [beats, setBeats] = useState<string[]>([]);
+  const [drafting, setDrafting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const attempt = useRef(0);
   const [notice, setNotice] = useState<{ reason: string; suggestion: string } | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [authorName, setAuthorName] = useState("");
@@ -127,15 +145,47 @@ function Write() {
       setNotice(null);
       setErrorText(null);
       setSimilar(null);
+      setProgress(0);
+      setDrafting(true);
+      attempt.current += 1;
+      return { attempt: attempt.current };
     },
-    onSuccess: (result) => {
-      if (result.status === "ok") setLines(result.lines);
-      else if (result.status === "declined") {
+    onSuccess: (result, _mode, started) => {
+      // A newer press replaces this one. A late answer to the latest press is still shown.
+      if (started.attempt !== attempt.current) return;
+      setDrafting(false);
+      setErrorText(null);
+      if (result.status === "ok") {
+        setLines(result.lines);
+        setBeats(beatWords(result.lines));
+      } else if (result.status === "declined") {
         setNotice({ reason: result.reason, suggestion: result.suggestion });
       } else setErrorText(result.message);
     },
-    onError: () => setErrorText("Something went wrong. Please try again."),
+    onError: (_err, _mode, started) => {
+      if (started?.attempt !== attempt.current) return;
+      setDrafting(false);
+      setErrorText("Something went wrong. Please try again.");
+    },
   });
+
+  // While a draft is being written: move the progress text on, and stop waiting after 20 seconds.
+  useEffect(() => {
+    if (!drafting) return;
+    const tick = window.setInterval(
+      () => setProgress((p) => Math.min(p + 1, PROGRESS.length - 1)),
+      4000,
+    );
+    const limit = window.setTimeout(() => {
+      setDrafting(false);
+      setErrorText(BUSY_TEXT);
+    }, DRAFT_LIMIT_MS);
+    return () => {
+      window.clearInterval(tick);
+      window.clearTimeout(limit);
+    };
+  }, [drafting]);
+  const progressText = PROGRESS[progress] ?? PROGRESS[0];
 
   const saveFn = useServerFn(saveChant);
   const save = useMutation({
@@ -168,9 +218,9 @@ function Write() {
 
   const cleanLines = lines.map((l) => l.trim()).filter((l) => l.length > 0);
   const canSave = ready && cleanLines.length >= 2 && cleanLines.length <= 6;
-  const busy = draft.isPending || save.isPending;
+  const busy = drafting || save.isPending;
   const setLine = (i: number, value: string) =>
-    setLines((prev) => prev.map((l, j) => (j === i ? value : l)));
+    setLines((prev) => prev.map((l, j) => (j === i ? markBeats(value, beats) : l)));
 
   return (
     <div>
@@ -259,7 +309,7 @@ function Write() {
 
         {lines.length === 0 ? (
           <button type="submit" className={cn(BTN_ACCENT, "w-full text-2xl")} disabled={!ready || busy}>
-            {draft.isPending ? "Writing…" : "Write my chant"}
+            {drafting ? progressText : "Write my chant"}
           </button>
         ) : null}
       </form>
@@ -290,7 +340,7 @@ function Write() {
                 <input
                   aria-label={`Line ${i + 1}`}
                   className={FIELD}
-                  value={line}
+                  value={plainWords(line)}
                   maxLength={140}
                   onChange={(e) => setLine(i, e.target.value)}
                 />
@@ -306,7 +356,7 @@ function Write() {
               </div>
             ))}
             <p className="text-sm text-muted-foreground">
-              Put *stars* around a word to mark it as a beat. 2 to 6 lines.
+              The beat words stay marked in red above as you edit. 2 to 6 lines.
             </p>
             {lines.length < 6 ? (
               <button
@@ -337,7 +387,9 @@ function Write() {
               <Zap className="size-5" aria-hidden /> Make it punchier
             </button>
           </div>
-          {draft.isPending ? <p className="mt-3 text-sm font-bold">Writing…</p> : null}
+          <p role="status" className="mt-3 text-sm font-bold empty:hidden">
+            {drafting ? progressText : null}
+          </p>
 
           <div className="mt-8 space-y-6 border-t-2 border-foreground pt-6">
             <label className="block">

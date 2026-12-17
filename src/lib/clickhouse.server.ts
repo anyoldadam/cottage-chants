@@ -242,7 +242,7 @@ const SQL_SEASON = `SELECT
 FROM url('https://www.football-data.co.uk/mmz4281/2627/E0.csv', 'CSVWithNames')
 WHERE HomeTeam = 'Fulham' OR AwayTeam = 'Fulham'
 ORDER BY played DESC
-SETTINGS max_http_get_redirects = 5`;
+SETTINGS max_http_get_redirects = 5, schema_inference_hints = 'Date String'`;
 
 export type NoiseEvents = { heatmap: ChartResult; answer: ChartResult; top: ChartResult };
 

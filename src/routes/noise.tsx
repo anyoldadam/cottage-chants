@@ -1,4 +1,4 @@
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
@@ -7,6 +7,7 @@ import { STANDS } from "@/lib/chant-format";
 import type { ChartResult } from "@/lib/clickhouse.server";
 import { LIVE_MOMENTS, inMatchWindow, matchPhase } from "@/lib/live";
 import { maskSwears } from "@/lib/mask";
+import { getNoise } from "@/lib/noise.functions";
 import { liveStatusQuery, noiseQuery, noiseSeasonQuery } from "@/lib/queries";
 import { BTN_OUTLINE } from "@/lib/ui";
 
@@ -27,7 +28,8 @@ export const Route = createFileRoute("/noise")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(noiseQuery),
+  // Loader data travels with the page, so the first render matches the server exactly.
+  loader: () => getNoise(),
   component: Noise,
 });
 
@@ -148,7 +150,12 @@ function Noise() {
       setDemoMatch(true);
     }
   }, [status]);
-  const { data } = useSuspenseQuery({ ...noiseQuery, refetchInterval: demoMatch ? 5000 : false });
+  const initial = Route.useLoaderData();
+  const { data } = useQuery({
+    ...noiseQuery,
+    initialData: initial,
+    refetchInterval: demoMatch ? 5000 : false,
+  });
   const { data: seasonData } = useQuery({ ...noiseSeasonQuery, enabled: data.connected });
 
   const header = (

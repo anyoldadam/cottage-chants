@@ -15,6 +15,9 @@ export const Route = createFileRoute("/api/public/jobs/live-tick")({
         // Keeps the next fixture saved, so its match window is known before anyone opens the app.
         await resolveFixture(await getFootball());
         const fired = await autoTick(Date.now());
+        // Quietly retries any events that didn't reach ClickHouse the first time.
+        const { syncEventsToClickHouse } = await import("@/lib/clickhouse.server");
+        await syncEventsToClickHouse(4);
         return Response.json({ success: true, fired });
       },
     },

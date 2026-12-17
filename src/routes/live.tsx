@@ -339,6 +339,12 @@ function Live() {
       ) : null}
 
       <Alerts fixtureId={fixture.id} />
+
+      <div className="border-t-4 border-foreground px-4 py-6">
+        <Link to="/noise" className={cn(BTN_OUTLINE, "w-full")}>
+          Noise Index: where the ground sang
+        </Link>
+      </div>
     </div>
   );
 }

@@ -263,6 +263,8 @@ export type Database = {
       }
       events: {
         Row: {
+          ch_claimed_at: string | null
+          ch_synced_at: string | null
           chant_id: string | null
           classic_id: string | null
           created_at: string
@@ -278,6 +280,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ch_claimed_at?: string | null
+          ch_synced_at?: string | null
           chant_id?: string | null
           classic_id?: string | null
           created_at?: string
@@ -292,6 +296,8 @@ export type Database = {
           stand?: string | null
         }
         Update: {
+          ch_claimed_at?: string | null
+          ch_synced_at?: string | null
           chant_id?: string | null
           classic_id?: string | null
           created_at?: string
@@ -554,6 +560,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_events_for_clickhouse: {
+        Args: { p_limit: number }
+        Returns: {
+          chant_id: string
+          chant_title: string
+          event_time: string
+          event_type: string
+          fixture: string
+          id: string
+          is_demo: number
+          match_minute: number
+          moment: string
+          outlet: string
+          player: string
+          stand: string
+        }[]
+      }
       claim_live_moment: {
         Args: { p_fixture: string; p_moment: string }
         Returns: boolean

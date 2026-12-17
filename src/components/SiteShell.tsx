@@ -61,6 +61,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
             loading="lazy"
             className="h-10 w-auto self-start"
           />
+          <Link to="/noise" className="mt-1 self-start text-sm font-bold underline underline-offset-4">
+            Noise Index
+          </Link>
         </div>
         <p className="mt-5 text-sm text-muted-foreground">
           Unofficial fan prototype. Not affiliated with Fulham FC, ClickHouse or the outlets named.

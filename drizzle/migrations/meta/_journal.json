@@ -29,6 +29,13 @@
       "when": 1797524509539,
       "tag": "0003_chants_is_demo",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797525726692,
+      "tag": "0004_events_clickhouse_sync",
+      "breakpoints": true
     }
   ]
 }

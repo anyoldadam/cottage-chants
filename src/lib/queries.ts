@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { getClassic, getClassics, getNow } from "./classics.functions";
 import { getLive, getLiveStatusFn } from "./live.functions";
+import { getNoise, getNoiseSeason } from "./noise.functions";
 import {
   getChant,
   getHome,
@@ -32,4 +33,11 @@ export const liveQuery = queryOptions({ queryKey: ["live"], queryFn: () => getLi
 export const liveStatusQuery = queryOptions({
   queryKey: ["live-status"],
   queryFn: () => getLiveStatusFn(),
+});
+
+export const noiseQuery = queryOptions({ queryKey: ["noise"], queryFn: () => getNoise() });
+export const noiseSeasonQuery = queryOptions({
+  queryKey: ["noise-season"],
+  queryFn: () => getNoiseSeason(),
+  staleTime: 10 * 60 * 1000,
 });

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LiveRouteImport } from './routes/live'
 import { Route as MatchdayRouteImport } from './routes/matchday'
+import { Route as NoiseRouteImport } from './routes/noise'
 import { Route as NowRouteImport } from './routes/now'
 import { Route as SongSheetRouteImport } from './routes/song-sheet'
 import { Route as WriteRouteImport } from './routes/write'
@@ -36,6 +37,11 @@ const LiveRoute = LiveRouteImport.update({
 const MatchdayRoute = MatchdayRouteImport.update({
   id: '/matchday',
   path: '/matchday',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NoiseRoute = NoiseRouteImport.update({
+  id: '/noise',
+  path: '/noise',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NowRoute = NowRouteImport.update({
@@ -93,6 +99,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/live': typeof LiveRoute
   '/matchday': typeof MatchdayRoute
+  '/noise': typeof NoiseRoute
   '/now': typeof NowRoute
   '/song-sheet': typeof SongSheetRoute
   '/write': typeof WriteRoute
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/live': typeof LiveRoute
   '/matchday': typeof MatchdayRoute
+  '/noise': typeof NoiseRoute
   '/now': typeof NowRoute
   '/song-sheet': typeof SongSheetRoute
   '/write': typeof WriteRoute
@@ -124,6 +132,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/live': typeof LiveRoute
   '/matchday': typeof MatchdayRoute
+  '/noise': typeof NoiseRoute
   '/now': typeof NowRoute
   '/song-sheet': typeof SongSheetRoute
   '/write': typeof WriteRoute
@@ -141,6 +150,7 @@ export interface FileRouteTypes {
     | '/'
     | '/live'
     | '/matchday'
+    | '/noise'
     | '/now'
     | '/song-sheet'
     | '/write'
@@ -156,6 +166,7 @@ export interface FileRouteTypes {
     | '/'
     | '/live'
     | '/matchday'
+    | '/noise'
     | '/now'
     | '/song-sheet'
     | '/write'
@@ -171,6 +182,7 @@ export interface FileRouteTypes {
     | '/'
     | '/live'
     | '/matchday'
+    | '/noise'
     | '/now'
     | '/song-sheet'
     | '/write'
@@ -187,6 +199,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LiveRoute: typeof LiveRoute
   MatchdayRoute: typeof MatchdayRoute
+  NoiseRoute: typeof NoiseRoute
   NowRoute: typeof NowRoute
   SongSheetRoute: typeof SongSheetRoute
   WriteRoute: typeof WriteRoute
@@ -220,6 +233,13 @@ declare module '@tanstack/react-router' {
       path: '/matchday'
       fullPath: '/matchday'
       preLoaderRoute: typeof MatchdayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/noise': {
+      id: '/noise'
+      path: '/noise'
+      fullPath: '/noise'
+      preLoaderRoute: typeof NoiseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/now': {
@@ -299,6 +319,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LiveRoute: LiveRoute,
   MatchdayRoute: MatchdayRoute,
+  NoiseRoute: NoiseRoute,
   NowRoute: NowRoute,
   SongSheetRoute: SongSheetRoute,
   WriteRoute: WriteRoute,

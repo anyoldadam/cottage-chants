@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 import { aiErrorMessage, checkWords, embedWords } from "./ai.server";
+import { syncEventsToClickHouse } from "./clickhouse.server";
 import { pickSong, stripBeats } from "./chant-format";
 import { getFootball, type Football } from "./football.server";
 
@@ -222,6 +223,8 @@ export async function recordEvent(e: {
     device_id: e.deviceId ?? null,
   });
   if (error) console.error("[events] insert failed", error.message);
+  // Also stream it to ClickHouse. This never throws; anything unsent is retried later.
+  else await syncEventsToClickHouse();
 }
 
 export type SimilarMatch = { id: string; kind: "chant" | "classic"; title: string; lines: string[] };

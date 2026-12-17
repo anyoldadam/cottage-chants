@@ -5,17 +5,33 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { voteChant } from "@/lib/chants.functions";
+import { voteClassic } from "@/lib/classics.functions";
 import { addVotedId, getDeviceId, getVotedIds } from "@/lib/device";
 import { BTN_ACCENT, BTN_OUTLINE } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
-export function VoteButton({ chantId, className }: { chantId: string; className?: string }) {
+export function VoteButton({
+  chantId,
+  kind = "chant",
+  short = false,
+  className,
+}: {
+  /** Compact wording for tight rows: "Vote" and "Voted". */
+  short?: boolean;
+  chantId: string;
+  kind?: "chant" | "classic";
+  className?: string;
+}) {
   const [voted, setVoted] = useState(false);
   useEffect(() => setVoted(getVotedIds().includes(chantId)), [chantId]);
   const queryClient = useQueryClient();
   const vote = useServerFn(voteChant);
+  const voteForClassic = useServerFn(voteClassic);
   const mutation = useMutation({
-    mutationFn: () => vote({ data: { chantId, deviceId: getDeviceId() } }),
+    mutationFn: () =>
+      kind === "classic"
+        ? voteForClassic({ data: { classicId: chantId, deviceId: getDeviceId() } })
+        : vote({ data: { chantId, deviceId: getDeviceId() } }),
     onSuccess: async (result) => {
       if (result.status === "error") {
         toast.error(result.message);
@@ -31,7 +47,7 @@ export function VoteButton({ chantId, className }: { chantId: string; className?
   if (voted) {
     return (
       <span className={cn(BTN_OUTLINE, "cursor-default hover:bg-background", className)}>
-        <Check className="size-5" aria-hidden /> You're singing it
+        <Check className="size-5" aria-hidden /> {short ? "Voted" : "You're singing it"}
       </span>
     );
   }
@@ -42,7 +58,7 @@ export function VoteButton({ chantId, className }: { chantId: string; className?
       disabled={mutation.isPending}
       onClick={() => mutation.mutate()}
     >
-      <Megaphone className="size-5" aria-hidden /> We'll sing it
+      <Megaphone className="size-5" aria-hidden /> {short ? "Vote" : "We'll sing it"}
     </button>
   );
 }

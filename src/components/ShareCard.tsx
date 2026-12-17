@@ -4,12 +4,12 @@ import { Copy, Download, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import bgDefiant from "@/assets/terrace-defiant.jpg.asset.json";
-import bgFunny from "@/assets/terrace-funny.jpg.asset.json";
-import bgProud from "@/assets/terrace-proud.jpg.asset.json";
+import bgDefiant from "@/assets/craven-cottage-riverside.jpg.asset.json";
+import bgFunny from "@/assets/craven-cottage-aerial.jpg.asset.json";
+import bgProud from "@/assets/craven-cottage-matchday.jpg.asset.json";
 import { parseBeats, stripBeats } from "@/lib/chant-format";
+import { maskSwears } from "@/lib/mask";
 import { logShare } from "@/lib/chants.functions";
-import type { ChantDTO } from "@/lib/chants.server";
 import { getDeviceId } from "@/lib/device";
 import { BTN, BTN_ACCENT, BTN_OUTLINE } from "@/lib/ui";
 
@@ -35,11 +35,11 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 
 type Word = { text: string; beat: boolean; spaceBefore: boolean };
 /** Splits a line into drawable pieces, keeping punctuation glued to the word it follows. */
-function toWords(line: string): Word[] {
+function toWords(line: string, plain: boolean): Word[] {
   const out: Word[] = [];
   let pendingSpace = false;
-  for (const seg of parseBeats(line)) {
-    for (const part of seg.text.toUpperCase().split(/(\s+)/)) {
+  for (const seg of plain ? [{ text: line, beat: false }] : parseBeats(line)) {
+    for (const part of maskSwears(seg.text).toUpperCase().split(/(\s+)/)) {
       if (part.length === 0) continue;
       if (/^\s+$/.test(part)) {
         pendingSpace = true;
@@ -90,7 +90,23 @@ function fitText(
   ctx.fillText(text, x, y);
 }
 
-async function drawCard(canvas: HTMLCanvasElement, chant: ChantDTO): Promise<void> {
+export type ShareCardData = {
+  kind: "chant" | "classic";
+  id: string;
+  /** Small line at the top of the card. */
+  heading: string;
+  lines: string[];
+  /** Classics are drawn exactly as written; chants colour their *starred* beats. */
+  plain: boolean;
+  tune: string | null;
+  credit: string;
+  mood: string;
+  /** Public path of the page to share. */
+  path: string;
+  filename: string;
+};
+
+async function drawCard(canvas: HTMLCanvasElement, chant: ShareCardData): Promise<void> {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const [bg] = await Promise.all([
@@ -102,9 +118,9 @@ async function drawCard(canvas: HTMLCanvasElement, chant: ChantDTO): Promise<voi
   ctx.fillRect(0, 0, W, H);
   if (bg) ctx.drawImage(bg, 0, 0, W, H);
   const shade = ctx.createLinearGradient(0, 0, 0, H);
-  shade.addColorStop(0, "rgba(0,0,0,0.55)");
-  shade.addColorStop(0.35, "rgba(0,0,0,0.78)");
-  shade.addColorStop(1, "rgba(0,0,0,0.88)");
+  shade.addColorStop(0, "rgba(0,0,0,0.45)");
+  shade.addColorStop(0.4, "rgba(0,0,0,0.62)");
+  shade.addColorStop(1, "rgba(0,0,0,0.85)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, W, H);
 
@@ -114,7 +130,7 @@ async function drawCard(canvas: HTMLCanvasElement, chant: ChantDTO): Promise<voi
   ctx.fillStyle = "#fff";
   fitText(
     ctx,
-    `A CHANT FOR ${chant.player_name.toUpperCase()}`,
+    maskSwears(chant.heading).toUpperCase(),
     PAD,
     PAD + 40,
     W - PAD * 2,
@@ -125,7 +141,7 @@ async function drawCard(canvas: HTMLCanvasElement, chant: ChantDTO): Promise<voi
   const top = PAD + 130;
   const bottom = H - 250;
   const maxWidth = W - PAD * 2;
-  const lineWords = chant.lines.map(toWords);
+  const lineWords = chant.lines.map((l) => toWords(l, chant.plain));
   let size = 132;
   let layout: Word[][][] = [];
   for (; size >= 40; size -= 4) {
@@ -153,19 +169,21 @@ async function drawCard(canvas: HTMLCanvasElement, chant: ChantDTO): Promise<voi
   }
 
   ctx.fillStyle = "#fff";
-  fitText(
-    ctx,
-    `TO THE TUNE OF ${chant.tune.toUpperCase()}`,
-    PAD,
-    H - 210,
-    W - PAD * 2,
-    (n) => `800 ${n}px "Archivo", sans-serif`,
-    32,
-  );
+  if (chant.tune) {
+    fitText(
+      ctx,
+      `TO THE TUNE OF ${chant.tune.toUpperCase()}`,
+      PAD,
+      H - 210,
+      W - PAD * 2,
+      (n) => `800 ${n}px "Archivo", sans-serif`,
+      32,
+    );
+  }
   ctx.fillStyle = "rgba(255,255,255,0.75)";
   fitText(
     ctx,
-    `Words by ${chant.author_name}`,
+    chant.credit,
     PAD,
     H - 162,
     W - PAD * 2,
@@ -195,12 +213,12 @@ function downloadBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export function ShareCard({ chant }: { chant: ChantDTO }) {
+export function ShareCard({ card: chant }: { card: ShareCardData }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const log = useServerFn(logShare);
   const shared = useMutation({
-    mutationFn: () => log({ data: { chantId: chant.id, deviceId: getDeviceId() } }),
+    mutationFn: () => log({ data: { kind: chant.kind, id: chant.id, deviceId: getDeviceId() } }),
   });
 
   useEffect(() => {
@@ -218,10 +236,12 @@ export function ShareCard({ chant }: { chant: ChantDTO }) {
     };
   }, [chant]);
 
-  const filename = `cottage-chant-${chant.player_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
-  const link = () => `${window.location.origin}/chant/${chant.id}`;
+  const filename = chant.filename;
+  const link = () => `${window.location.origin}${chant.path}`;
   const text = () =>
-    `${chant.lines.map(stripBeats).join("\n")}\n\nA chant for ${chant.player_name}, to the tune of ${chant.tune}.`;
+    `${chant.lines.map((l) => maskSwears(chant.plain ? l : stripBeats(l))).join("\n")}\n\n${chant.heading}${
+      chant.tune ? `, to the tune of ${chant.tune}` : ""
+    }.`;
 
   const copyLink = async () => {
     try {
@@ -240,7 +260,7 @@ export function ShareCard({ chant }: { chant: ChantDTO }) {
   };
 
   const share = async () => {
-    const data: ShareData = { title: `A chant for ${chant.player_name}`, text: text(), url: link() };
+    const data: ShareData = { title: chant.heading, text: text(), url: link() };
     try {
       if (blob) {
         const file = new File([blob], filename, { type: "image/png" });
@@ -265,7 +285,7 @@ export function ShareCard({ chant }: { chant: ChantDTO }) {
         width={W}
         height={H}
         role="img"
-        aria-label={`Share card with the chant for ${chant.player_name}`}
+        aria-label={`Share card: ${chant.heading}`}
         className="aspect-[4/5] w-full border-2 border-foreground bg-foreground"
       />
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">

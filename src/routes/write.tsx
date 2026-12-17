@@ -12,6 +12,7 @@ import { draftChantFn, saveChant } from "@/lib/chants.functions";
 import type { SimilarMatch } from "@/lib/chants.server";
 import { getDeviceId } from "@/lib/device";
 import { squadQuery } from "@/lib/queries";
+import { findSquadPlayer } from "@/lib/squad-match";
 import { BTN, BTN_ACCENT, BTN_OUTLINE, FIELD, LABEL } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +33,12 @@ export const Route = createFileRoute("/write")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { player?: string } => {
+    const player = search["player"];
+    return typeof player === "string" && player.trim().length > 0
+      ? { player: player.trim().slice(0, 80) }
+      : {};
+  },
   loader: ({ context }) => context.queryClient.ensureQueryData(squadQuery),
   component: Write,
 });
@@ -79,9 +86,13 @@ function Write() {
   const squad = squadData.squad;
   const navigate = useNavigate();
 
-  const [era, setEra] = useState<"current" | "former">("current");
-  const [playerId, setPlayerId] = useState("");
-  const [typedName, setTypedName] = useState("");
+  // Arriving from "Write a new one for [player]": pick them from the squad, or type them as a former player.
+  const search = Route.useSearch();
+  const asked = search.player ?? "";
+  const inSquad = asked ? findSquadPlayer(asked, squad) : null;
+  const [era, setEra] = useState<"current" | "former">(asked && !inSquad ? "former" : "current");
+  const [playerId, setPlayerId] = useState(inSquad ? String(inSquad.id) : "");
+  const [typedName, setTypedName] = useState(asked && !inSquad ? asked : "");
   const [tune, setTune] = useState("");
   const [idea, setIdea] = useState("");
   const [mood, setMood] = useState<Mood>("proud");
@@ -94,7 +105,7 @@ function Write() {
 
   const picked = squad.find((p) => String(p.id) === playerId) ?? null;
   const useList = era === "current" && squad.length > 0;
-  const playerName = (useList ? (picked?.fullName ?? "") : typedName).trim();
+  const playerName = (useList ? (picked?.displayName ?? "") : typedName).trim();
   const ready = playerName.length > 0 && tune.trim().length > 0 && idea.trim().length >= 3;
 
   const draftFn = useServerFn(draftChantFn);
@@ -192,7 +203,7 @@ function Write() {
                     <optgroup key={pos} label={`${pos}s`}>
                       {group.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.fullName}
+                          {p.displayName}
                         </option>
                       ))}
                     </optgroup>
@@ -365,7 +376,15 @@ function Write() {
                         >
                           See it and back it instead
                         </Link>
-                      ) : null}
+                      ) : (
+                        <Link
+                          to="/classics/$id"
+                          params={{ id: m.id }}
+                          className="font-bold underline underline-offset-4"
+                        >
+                          See the classic
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

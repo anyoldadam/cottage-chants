@@ -33,6 +33,25 @@ export type Database = {
         }
         Relationships: []
       }
+      app_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        ComputedFields: never
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       chants: {
         Row: {
           author_name: string
@@ -42,8 +61,10 @@ export type Database = {
           fpl_player_id: number | null
           id: string
           idea: string
+          is_demo: boolean
           lines: NonNullable<Json>
           mood: string
+          nicknames: string[]
           outlet_id: string | null
           player_is_current: boolean
           player_name: string
@@ -60,8 +81,10 @@ export type Database = {
           fpl_player_id?: number | null
           id?: string
           idea?: string
+          is_demo?: boolean
           lines?: NonNullable<Json>
           mood?: string
+          nicknames?: string[]
           outlet_id?: string | null
           player_is_current?: boolean
           player_name: string
@@ -77,8 +100,10 @@ export type Database = {
           fpl_player_id?: number | null
           id?: string
           idea?: string
+          is_demo?: boolean
           lines?: NonNullable<Json>
           mood?: string
+          nicknames?: string[]
           outlet_id?: string | null
           player_is_current?: boolean
           player_name?: string
@@ -103,38 +128,134 @@ export type Database = {
           },
         ]
       }
+      classic_submissions: {
+        Row: {
+          classic_id: string
+          created_at: string
+          device_id: string | null
+          id: string
+          kind: string
+          lines: NonNullable<Json>
+          reviewed_at: string | null
+          status: string
+          submitter_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          classic_id: string
+          created_at?: string
+          device_id?: string | null
+          id?: string
+          kind?: string
+          lines?: NonNullable<Json>
+          reviewed_at?: string | null
+          status?: string
+          submitter_name?: string
+        }
+        Update: {
+          classic_id?: string
+          created_at?: string
+          device_id?: string | null
+          id?: string
+          kind?: string
+          lines?: NonNullable<Json>
+          reviewed_at?: string | null
+          status?: string
+          submitter_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classic_submissions_classic_id_fkey"
+            columns: ["classic_id"]
+            isOneToOne: false
+            referencedRelation: "classics"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classic_votes: {
+        Row: {
+          classic_id: string
+          created_at: string
+          device_id: string
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          classic_id: string
+          created_at?: string
+          device_id: string
+          id?: string
+        }
+        Update: {
+          classic_id?: string
+          created_at?: string
+          device_id?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classic_votes_classic_id_fkey"
+            columns: ["classic_id"]
+            isOneToOne: false
+            referencedRelation: "classics"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       classics: {
         Row: {
+          category: string
           created_at: string
           embedding: string | null
           id: string
           is_placeholder: boolean
           lines: NonNullable<Json>
+          nicknames: string[]
           note: string | null
           sort_order: number
+          source_url: string | null
+          status: string
+          subject: string
+          subject_type: string
+          tags: string[]
           title: string
           tune: string
         }
         ComputedFields: never
         Insert: {
+          category?: string
           created_at?: string
           embedding?: string | null
           id?: string
           is_placeholder?: boolean
           lines?: NonNullable<Json>
+          nicknames?: string[]
           note?: string | null
           sort_order?: number
+          source_url?: string | null
+          status?: string
+          subject?: string
+          subject_type?: string
+          tags?: string[]
           title: string
           tune?: string
         }
         Update: {
+          category?: string
           created_at?: string
           embedding?: string | null
           id?: string
           is_placeholder?: boolean
           lines?: NonNullable<Json>
+          nicknames?: string[]
           note?: string | null
           sort_order?: number
+          source_url?: string | null
+          status?: string
+          subject?: string
+          subject_type?: string
+          tags?: string[]
           title?: string
           tune?: string
         }
@@ -143,12 +264,14 @@ export type Database = {
       events: {
         Row: {
           chant_id: string | null
+          classic_id: string | null
           created_at: string
           device_id: string | null
           event_type: string
           fixture_id: string | null
           id: string
           match_minute: number | null
+          moment: string | null
           outlet_id: string | null
           player_name: string | null
           stand: string | null
@@ -156,24 +279,28 @@ export type Database = {
         ComputedFields: never
         Insert: {
           chant_id?: string | null
+          classic_id?: string | null
           created_at?: string
           device_id?: string | null
           event_type: string
           fixture_id?: string | null
           id?: string
           match_minute?: number | null
+          moment?: string | null
           outlet_id?: string | null
           player_name?: string | null
           stand?: string | null
         }
         Update: {
           chant_id?: string | null
+          classic_id?: string | null
           created_at?: string
           device_id?: string | null
           event_type?: string
           fixture_id?: string | null
           id?: string
           match_minute?: number | null
+          moment?: string | null
           outlet_id?: string | null
           player_name?: string | null
           stand?: string | null
@@ -184,6 +311,13 @@ export type Database = {
             columns: ["chant_id"]
             isOneToOne: false
             referencedRelation: "chants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "events_classic_id_fkey"
+            columns: ["classic_id"]
+            isOneToOne: false
+            referencedRelation: "classics"
             referencedColumns: ["id"]
           },
           {
@@ -239,6 +373,63 @@ export type Database = {
         }
         Relationships: []
       }
+      live_state: {
+        Row: {
+          alert_count: number
+          alert_message: string | null
+          alert_seq: number
+          fired: string[]
+          fixture_id: string
+          full_time_at: string | null
+          last_alert_at: string | null
+          minute: number | null
+          moment: string | null
+          scorer: string | null
+          song_id: string | null
+          song_kind: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alert_count?: number
+          alert_message?: string | null
+          alert_seq?: number
+          fired?: string[]
+          fixture_id: string
+          full_time_at?: string | null
+          last_alert_at?: string | null
+          minute?: number | null
+          moment?: string | null
+          scorer?: string | null
+          song_id?: string | null
+          song_kind?: string | null
+          updated_at?: string
+        }
+        Update: {
+          alert_count?: number
+          alert_message?: string | null
+          alert_seq?: number
+          fired?: string[]
+          fixture_id?: string
+          full_time_at?: string | null
+          last_alert_at?: string | null
+          minute?: number | null
+          moment?: string | null
+          scorer?: string | null
+          song_id?: string | null
+          song_kind?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_state_fixture_id_fkey"
+            columns: ["fixture_id"]
+            isOneToOne: true
+            referencedRelation: "fixtures"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       outlets: {
         Row: {
           created_at: string
@@ -278,6 +469,45 @@ export type Database = {
           slug?: string
         }
         Relationships: []
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          device_id: string
+          endpoint: string
+          id: string
+          muted_fixture_id: string | null
+          p256dh: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth: string
+          created_at?: string
+          device_id: string
+          endpoint: string
+          id?: string
+          muted_fixture_id?: string | null
+          p256dh: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          device_id?: string
+          endpoint?: string
+          id?: string
+          muted_fixture_id?: string | null
+          p256dh?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_muted_fixture_id_fkey"
+            columns: ["muted_fixture_id"]
+            isOneToOne: false
+            referencedRelation: "fixtures"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       votes: {
         Row: {
@@ -324,6 +554,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_live_moment: {
+        Args: { p_fixture: string; p_moment: string }
+        Returns: boolean
+      }
       match_similar_songs: {
         Args: {
           match_count: number
@@ -336,6 +570,14 @@ export type Database = {
           lines: Json
           similarity: number
           title: string
+        }[]
+      }
+      now_scores: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          kind: string
+          score: number
         }[]
       }
     }

@@ -1,12 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { BookOpen, Home, ListMusic, Megaphone, PenLine } from "lucide-react";
+import { BookOpen, Flame, Home, ListMusic, Megaphone, PenLine } from "lucide-react";
 import type { ReactNode } from "react";
 
 import clickhouseLogo from "@/assets/clickhouse-logo.webp.asset.json";
+import { LiveAlerts } from "@/components/LiveAlerts";
 import crest from "@/assets/fulham-crest.webp.asset.json";
 
 const TABS = [
   { to: "/", label: "Home", icon: Home },
+  { to: "/now", label: "Now", icon: Flame },
   { to: "/write", label: "Write", icon: PenLine },
   { to: "/song-sheet", label: "Pick", icon: ListMusic },
   { to: "/classics", label: "Learn", icon: BookOpen },
@@ -17,6 +19,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <header className="sticky top-0 z-30 border-b-4 border-foreground bg-background">
+        <LiveAlerts />
         <div className="mx-auto flex max-w-2xl items-center gap-3 px-4 py-2">
           <Link to="/" className="flex min-w-0 items-center gap-3">
             <img
@@ -56,13 +59,13 @@ export function SiteShell({ children }: { children: ReactNode }) {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-30 border-t-4 border-foreground bg-background"
       >
-        <ul className="mx-auto grid max-w-2xl grid-cols-5">
+        <ul className="mx-auto grid max-w-2xl grid-cols-6">
           {TABS.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <Link
                 to={to}
                 activeOptions={{ exact: to === "/" }}
-                className="flex flex-col items-center gap-1 py-2.5 text-xs font-extrabold tracking-wider text-muted-foreground uppercase"
+                className="flex flex-col items-center gap-1 py-2.5 text-[0.6875rem] font-extrabold tracking-wide text-muted-foreground uppercase"
                 activeProps={{ className: "bg-foreground !text-background" }}
               >
                 <Icon className="size-5" aria-hidden />

@@ -7,12 +7,13 @@ import {
   castVote,
   fetchChant,
   fetchFixtureById,
-  listClassics,
   loadFixtureAndSheet,
   recordEvent,
   saveChantWithChecks,
 } from "./chants.server";
+import { fetchClassicRow } from "./classics.server";
 import { getFootball } from "./football.server";
+import { chantToSong, classicToSong } from "./song";
 
 const mood = z.enum(["proud", "funny", "defiant"]);
 const moment = z.enum(["kick_off", "first_corner", "after_goal"]);
@@ -20,8 +21,9 @@ const deviceId = z.string().trim().min(8).max(64);
 const line = z.string().trim().min(1).max(140);
 
 export const getHome = createServerFn({ method: "GET" }).handler(async () => {
-  const { football, fixture, song } = await loadFixtureAndSheet();
-  return { fixture, song, lastResult: football.lastResult };
+  const { football, fixture, chants } = await loadFixtureAndSheet();
+  // The sheet is already ordered by votes: the top three make the poll.
+  return { fixture, poll: chants.slice(0, 3), lastResult: football.lastResult };
 });
 
 export const getSongSheet = createServerFn({ method: "GET" }).handler(async () => {
@@ -34,8 +36,6 @@ export const getSquad = createServerFn({ method: "GET" }).handler(async () => {
   return { squad: football.squad };
 });
 
-export const getClassics = createServerFn({ method: "GET" }).handler(async () => listClassics());
-
 export const getChant = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ id: z.string().max(64) }).parse(d))
   .handler(async ({ data }) => {
@@ -46,14 +46,24 @@ export const getChant = createServerFn({ method: "GET" })
   });
 
 export const getMatchday = createServerFn({ method: "GET" })
-  .inputValidator((d) => z.object({ chantId: z.string().max(64).nullable() }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({ chantId: z.string().max(64).nullable(), classicId: z.string().max(64).nullable() })
+      .parse(d),
+  )
   .handler(async ({ data }) => {
     const { fixture, song } = await loadFixtureAndSheet();
+    if (data.classicId) {
+      const classic = await fetchClassicRow(data.classicId);
+      if (classic && classic.lines.length > 0) {
+        return { fixture, song: classicToSong(classic), isSong: false };
+      }
+    }
     if (data.chantId) {
       const chosen = await fetchChant(data.chantId);
-      if (chosen) return { fixture, chant: chosen, isSong: chosen.id === song?.id };
+      if (chosen) return { fixture, song: chantToSong(chosen), isSong: chosen.id === song?.id };
     }
-    return { fixture, chant: song, isSong: song !== null };
+    return { fixture, song: song ? chantToSong(song) : null, isSong: song !== null };
   });
 
 export const draftChantFn = createServerFn({ method: "POST" })
@@ -97,36 +107,60 @@ export const voteChant = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ chantId: z.string().uuid(), deviceId }).parse(d))
   .handler(async ({ data }) => castVote(data.chantId, data.deviceId));
 
+const songRef = z.object({ kind: z.enum(["chant", "classic"]), id: z.string().uuid() });
+
 export const logShare = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ chantId: z.string().uuid(), deviceId }).parse(d))
+  .inputValidator((d) => songRef.extend({ deviceId }).parse(d))
   .handler(async ({ data }) => {
-    const chant = await fetchChant(data.chantId);
+    if (data.kind === "classic") {
+      const classic = await fetchClassicRow(data.id);
+      if (!classic) return { ok: false };
+      await recordEvent({
+        type: "share",
+        chant: null,
+        classicId: classic.id,
+        playerName: classic.subject_type === "player" ? classic.subject : null,
+        deviceId: data.deviceId,
+      });
+      return { ok: true };
+    }
+    const chant = await fetchChant(data.id);
     if (chant) await recordEvent({ type: "share", chant, deviceId: data.deviceId });
     return { ok: chant !== null };
   });
 
 export const logSangIt = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z
-      .object({
-        chantId: z.string().uuid(),
+    songRef
+      .extend({
         deviceId,
         stand: z.enum(STANDS),
-        matchMinute: z.number().int().min(1).max(130),
+        matchMinute: z.number().int().min(1).max(130).nullable(),
         fixtureId: z.string().uuid(),
       })
       .parse(d),
   )
   .handler(async ({ data }) => {
-    const chant = await fetchChant(data.chantId);
-    if (!chant) return { ok: false };
-    await recordEvent({
-      type: "sang_it",
-      chant,
+    const shared = {
+      type: "sang_it" as const,
       fixtureId: data.fixtureId,
       stand: data.stand,
       matchMinute: data.matchMinute,
       deviceId: data.deviceId,
-    });
+    };
+    if (data.kind === "classic") {
+      const classic = await fetchClassicRow(data.id);
+      if (!classic) return { ok: false };
+      await recordEvent({
+        ...shared,
+        chant: null,
+        classicId: classic.id,
+        playerName: classic.subject_type === "player" ? classic.subject : null,
+      });
+      return { ok: true };
+    }
+    const chant = await fetchChant(data.id);
+    if (!chant) return { ok: false };
+    await recordEvent({ ...shared, chant });
     return { ok: true };
   });

@@ -3,14 +3,25 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Json } from "@/integrations/supabase/types";
 
-const CACHE_KEY = "football_v1";
+const CACHE_KEY = "football_v3";
 const TTL_MS = 60 * 60 * 1000;
 const RETRY_MS = 5 * 60 * 1000;
 
 const footballSchema = z.object({
   squad: z.array(
-    z.object({ id: z.number(), name: z.string(), fullName: z.string(), position: z.string() }),
+    z.object({
+      id: z.number(),
+      name: z.string(),
+      displayName: z.string(),
+      fullName: z.string(),
+      surname: z.string(),
+      position: z.string(),
+      minutes: z.number(),
+    }),
   ),
+  /** When the squad last came from the FPL feed, and whether the latest attempt worked. */
+  squadUpdatedAt: z.string().nullable(),
+  squadFresh: z.boolean(),
   fixture: z
     .object({
       externalKey: z.string(),
@@ -36,7 +47,13 @@ export type Football = z.infer<typeof footballSchema>;
 type NextFixture = NonNullable<Football["fixture"]>;
 type LastResult = NonNullable<Football["lastResult"]>;
 
-const EMPTY: Football = { squad: [], fixture: null, lastResult: null };
+const EMPTY: Football = {
+  squad: [],
+  squadUpdatedAt: null,
+  squadFresh: false,
+  fixture: null,
+  lastResult: null,
+};
 const POSITIONS: Record<number, string> = {
   1: "Goalkeeper",
   2: "Defender",
@@ -63,6 +80,7 @@ const bootstrapSchema = z.object({
       second_name: z.string(),
       element_type: z.number(),
       status: z.string().optional(),
+      minutes: z.number().catch(0),
     }),
   ),
 });
@@ -75,6 +93,13 @@ const fplFixturesSchema = z.array(
     team_a: z.number(),
   }),
 );
+
+/** The name fans use: "Kevin", "Rodrigo Muniz", rather than the long registered name. */
+function displayName(first: string, second: string, webName: string): string {
+  if (webName === first) return webName;
+  if (second === webName || second.startsWith(`${webName} `)) return `${first} ${webName}`;
+  return `${first} ${second}`.trim();
+}
 
 async function loadFpl(): Promise<Pick<Football, "squad" | "fixture">> {
   const [bootRes, fixRes] = await Promise.all([
@@ -92,7 +117,10 @@ async function loadFpl(): Promise<Pick<Football, "squad" | "fixture">> {
     .map((e) => ({
       id: e.id,
       name: e.web_name,
+      displayName: displayName(e.first_name, e.second_name, e.web_name),
       fullName: `${e.first_name} ${e.second_name}`.trim(),
+      surname: e.second_name,
+      minutes: e.minutes,
       position: POSITIONS[e.element_type] ?? "Player",
     }));
 
@@ -242,8 +270,11 @@ export async function getFootball(): Promise<Football> {
   if (fpl.status === "fulfilled") {
     fplOk = true;
     next.squad = fpl.value.squad;
+    next.squadUpdatedAt = new Date().toISOString();
+    next.squadFresh = true;
     next.fixture = fpl.value.fixture;
   } else {
+    next.squadFresh = false;
     console.error("[football] FPL failed", fpl.reason);
   }
   if (csv.status === "fulfilled" && csv.value) {
@@ -276,4 +307,57 @@ export async function getFootball(): Promise<Football> {
     console.error("[football] cache write failed", err);
   }
   return next;
+}
+
+const scoreSchema = z.object({ home: z.number(), away: z.number(), finished: z.boolean() });
+export type FixtureScore = z.infer<typeof scoreSchema>;
+const fplResultsSchema = z.array(
+  z.object({
+    id: z.number(),
+    finished: z.boolean().catch(false),
+    team_h_score: z.number().nullable().catch(null),
+    team_a_score: z.number().nullable().catch(null),
+  }),
+);
+
+/** Score of an FPL fixture, cached for five minutes (for good once finished). Null when unknown. */
+export async function getFixtureScore(
+  externalKey: string,
+  gameweek: number | null,
+): Promise<FixtureScore | null> {
+  const match = /^fpl-(\d+)$/.exec(externalKey);
+  if (!match || gameweek === null) return null;
+  const key = `score_${externalKey}`;
+  let stale: FixtureScore | null = null;
+  try {
+    const { data: row } = await supabaseAdmin
+      .from("api_cache")
+      .select("payload, fetched_at")
+      .eq("cache_key", key)
+      .maybeSingle();
+    const parsed = row ? scoreSchema.safeParse(row.payload) : null;
+    if (row && parsed?.success) {
+      stale = parsed.data;
+      if (stale.finished || Date.now() - Date.parse(row.fetched_at) < 5 * 60 * 1000) return stale;
+    }
+  } catch (err) {
+    console.error("[football] score cache read failed", err);
+  }
+  try {
+    const res = await get(`https://fantasy.premierleague.com/api/fixtures/?event=${gameweek}`);
+    const fixture = fplResultsSchema.parse(await res.json()).find((f) => f.id === Number(match[1]));
+    if (!fixture || fixture.team_h_score === null || fixture.team_a_score === null) return stale;
+    const score: FixtureScore = {
+      home: fixture.team_h_score,
+      away: fixture.team_a_score,
+      finished: fixture.finished,
+    };
+    await supabaseAdmin
+      .from("api_cache")
+      .upsert({ cache_key: key, payload: score, fetched_at: new Date().toISOString() });
+    return score;
+  } catch (err) {
+    console.error("[football] score fetch failed", err);
+    return stale;
+  }
 }

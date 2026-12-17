@@ -15,12 +15,17 @@ import { BTN_ACCENT, BTN_OUTLINE } from "@/lib/ui";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/matchday")({
-  validateSearch: (search: Record<string, unknown>): { chant?: string } => {
+  validateSearch: (search: Record<string, unknown>): { chant?: string; classic?: string } => {
     const chant = search["chant"];
-    return typeof chant === "string" && chant.length > 0 ? { chant } : {};
+    const classic = search["classic"];
+    return {
+      ...(typeof chant === "string" && chant.length > 0 ? { chant } : {}),
+      ...(typeof classic === "string" && classic.length > 0 ? { classic } : {}),
+    };
   },
-  loaderDeps: ({ search }) => ({ chant: search.chant ?? null }),
-  loader: ({ context, deps }) => context.queryClient.ensureQueryData(matchdayQuery(deps.chant)),
+  loaderDeps: ({ search }) => ({ chant: search.chant ?? null, classic: search.classic ?? null }),
+  loader: ({ context, deps }) =>
+    context.queryClient.ensureQueryData(matchdayQuery(deps.chant, deps.classic)),
   head: () => ({
     meta: [
       { title: "Matchday mode: sing it | Cottage Chants" },
@@ -49,8 +54,10 @@ function isStand(value: string | null): value is Stand {
 
 function Matchday() {
   const search = Route.useSearch();
-  const { data } = useSuspenseQuery(matchdayQuery(search.chant ?? null));
-  const { fixture, chant, isSong } = data;
+  const { data } = useSuspenseQuery(
+    matchdayQuery(search.chant ?? null, search.classic ?? null),
+  );
+  const { fixture, song: chant, isSong } = data;
 
   const [stand, setStand] = useState<Stand>("Hammersmith End");
   const [minute, setMinute] = useState("1");
@@ -68,10 +75,11 @@ function Matchday() {
 
   const log = useServerFn(logSangIt);
   const sang = useMutation({
-    mutationFn: (input: { chantId: string; matchMinute: number }) =>
+    mutationFn: (input: { kind: "chant" | "classic"; id: string; matchMinute: number }) =>
       log({
         data: {
-          chantId: input.chantId,
+          kind: input.kind,
+          id: input.id,
           deviceId: getDeviceId(),
           stand,
           matchMinute: input.matchMinute,
@@ -94,9 +102,9 @@ function Matchday() {
       <div>
         <PageHeading step="Step 4 · Sing it" title="Matchday">
           {fixture.confirmed
-            ? `There's no song for ${fixture.opponentName} yet.`
-            : "There's no song for the next match yet."}{" "}
-          It needs at least one "We'll sing it" vote.
+            ? `No chant has a vote for ${fixture.opponentName} yet.`
+            : "No chant has a vote for the next match yet."}{" "}
+          The fans decide what we sing.
         </PageHeading>
         <div className="grid grid-cols-1 gap-2 px-4 py-8 sm:grid-cols-2">
           <Link to="/song-sheet" className={BTN_ACCENT}>
@@ -117,7 +125,7 @@ function Matchday() {
       return;
     }
     saveStand(stand);
-    sang.mutate({ chantId: chant.id, matchMinute: m });
+    sang.mutate({ kind: chant.kind, id: chant.id, matchMinute: m });
   };
 
   return (
@@ -128,12 +136,18 @@ function Matchday() {
             <p className="kicker text-accent">
               {isSong
                 ? fixture.confirmed
-                  ? `The song for ${fixture.opponentName}`
-                  : "The song for the match"
-                : `A chant for ${chant.player_name}`}
+                  ? `Leading the vote for ${fixture.opponentName}`
+                  : "Leading the vote"
+                : chant.kind === "classic"
+                  ? chant.title
+                  : `A chant for ${chant.subject}`}
             </p>
-            <p className="font-display mt-1 text-2xl">Sing it: {momentLabel(chant.sing_moment)}</p>
-            <p className="mt-1 truncate text-sm text-background/70">To the tune of {chant.tune}</p>
+            <p className="font-display mt-1 text-2xl">
+              {chant.moment ? `Sing it: ${momentLabel(chant.moment)}` : "Sing it loud"}
+            </p>
+            {chant.tune ? (
+              <p className="mt-1 truncate text-sm text-background/70">Sung to: {chant.tune}</p>
+            ) : null}
           </div>
           <Link
             to="/"
@@ -156,7 +170,7 @@ function Matchday() {
                   </p>
                 ) : null}
                 <p className={cn(!mine && "opacity-40")}>
-                  <ChantLine line={line} />
+                  <ChantLine line={line} plain={chant.plain} />
                 </p>
               </div>
             );

@@ -3,8 +3,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
 import { ChantWords } from "@/components/ChantWords";
-import { formatKickoff, momentLabel } from "@/lib/chant-format";
-import { homeQuery } from "@/lib/queries";
+import { VoteButton } from "@/components/VoteButton";
+import { formatKickoff } from "@/lib/chant-format";
+import { homeQuery, nowQuery } from "@/lib/queries";
+import { NowSection } from "@/components/NowSection";
 import { BTN_ACCENT, BTN_ON_DARK, BTN_OUTLINE } from "@/lib/ui";
 
 export const Route = createFileRoute("/")({
@@ -25,7 +27,11 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(homeQuery),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(homeQuery),
+      context.queryClient.ensureQueryData(nowQuery),
+    ]),
   component: Index,
 });
 
@@ -38,8 +44,12 @@ const STEPS = [
 
 function Index() {
   const { data } = useSuspenseQuery(homeQuery);
-  const { fixture, song, lastResult } = data;
+  const { fixture, poll, lastResult } = data;
   const opponent = fixture.opponentName;
+  const totalVotes = Math.max(
+    poll.reduce((n, c) => n + c.vote_count, 0),
+    1,
+  );
 
   return (
     <div>
@@ -69,33 +79,70 @@ function Index() {
       </section>
 
       <section className="border-b-4 border-foreground px-4 py-8">
-        <p className="kicker text-accent">
+        <h2 className="kicker text-accent">
           {fixture.confirmed ? `The song for ${opponent}` : "The song for the next match"}
-        </p>
-        {song ? (
+        </h2>
+        {poll.length > 0 ? (
           <>
-            <Link to="/chant/$id" params={{ id: song.id }} className="mt-3 block">
-              <ChantWords lines={song.lines} size="lg" />
-            </Link>
-            <p className="mt-4 text-sm text-muted-foreground">
-              For {song.player_name}, to the tune of {song.tune}. Words by {song.author_name}.{" "}
-              {song.vote_count} {song.vote_count === 1 ? "fan is" : "fans are"} singing it.{" "}
-              {momentLabel(song.sing_moment)}.
+            <p className="font-display mt-2 text-4xl">You decide. Vote now.</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Nothing is settled until the fans have voted. The chant with the most "We'll sing it"
+              votes at kick-off is the one we sing.
             </p>
-            <div className="mt-5 grid grid-cols-2 gap-2">
-              <Link to="/matchday" className={BTN_ACCENT}>
-                Sing it
+            {poll.some((c) => c.is_demo) ? (
+              <p className="kicker mt-3 inline-block border-2 border-foreground px-2 py-1">
+                Demo poll · sample votes
+              </p>
+            ) : null}
+            <ol className="mt-5 space-y-6">
+              {poll.map((chant, i) => {
+                const share = Math.round((chant.vote_count / totalVotes) * 100);
+                return (
+                  <li key={chant.id}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="kicker min-w-0 truncate">
+                        {chant.player_name}
+                        {i === 0 && chant.vote_count > 0 ? (
+                          <span className="text-accent"> · Leading</span>
+                        ) : null}
+                      </p>
+                      <p className="kicker shrink-0">
+                        {chant.vote_count} {chant.vote_count === 1 ? "vote" : "votes"} · {share}%
+                      </p>
+                    </div>
+                    <div
+                      role="img"
+                      aria-label={`${share}% of the votes`}
+                      className="mt-2 h-5 border-2 border-foreground"
+                    >
+                      <div
+                        className={i === 0 ? "h-full bg-accent" : "h-full bg-foreground"}
+                        style={{ width: `${share}%` }}
+                      />
+                    </div>
+                    <Link to="/chant/$id" params={{ id: chant.id }} className="mt-3 block">
+                      <ChantWords lines={chant.lines} className="text-2xl" />
+                    </Link>
+                    <p className="mt-2 text-sm text-muted-foreground">Sung to: {chant.tune}</p>
+                    <VoteButton chantId={chant.id} className="mt-3 min-h-11 px-3 py-2 text-base" />
+                  </li>
+                );
+              })}
+            </ol>
+            <div className="mt-6 grid grid-cols-2 gap-2">
+              <Link to="/song-sheet" className={BTN_OUTLINE}>
+                Full Song Sheet
               </Link>
-              <Link to="/chant/$id" params={{ id: song.id }} className={BTN_OUTLINE}>
-                Learn it
+              <Link to="/write" className={BTN_ACCENT}>
+                Write one
               </Link>
             </div>
           </>
         ) : (
           <>
-            <p className="font-display mt-3 text-4xl">No song yet. Yours could be it.</p>
+            <p className="font-display mt-3 text-4xl">No chants yet. Yours could be first.</p>
             <p className="mt-3 text-muted-foreground">
-              The chant with the most "We'll sing it" votes becomes the song for the match.
+              Fans vote with "We'll sing it". The most votes at kick-off decides what we sing.
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2">
               <Link to="/write" className={BTN_ACCENT}>
@@ -108,6 +155,8 @@ function Index() {
           </>
         )}
       </section>
+
+      <NowSection limit={3} />
 
       <section>
         <ol>

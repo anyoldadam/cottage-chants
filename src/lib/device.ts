@@ -49,3 +49,39 @@ export function saveStand(stand: string): void {
     // ignore
   }
 }
+
+const MUTED_KEY = "cc_muted_fixture";
+const ALERTS_KEY = "cc_alerts_on";
+
+export function getMutedFixture(): string | null {
+  try {
+    return localStorage.getItem(MUTED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setMutedFixture(fixtureId: string | null): void {
+  try {
+    if (fixtureId) localStorage.setItem(MUTED_KEY, fixtureId);
+    else localStorage.removeItem(MUTED_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function getAlertsOn(): boolean {
+  try {
+    return localStorage.getItem(ALERTS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setAlertsOn(): void {
+  try {
+    localStorage.setItem(ALERTS_KEY, "1");
+  } catch {
+    // ignore
+  }
+}

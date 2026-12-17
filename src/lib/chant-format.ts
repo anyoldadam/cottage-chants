@@ -98,3 +98,24 @@ export function formatKickoff(iso: string | null): string {
     timeZone: "Europe/London",
   }).format(d);
 }
+
+/**
+ * Tidies beat marks from the chant writer: a beat is always a whole word, so "*Ken*-ny" becomes
+ * "*Kenny*" and "I*wobi*" becomes "*Iwobi*". Whole-word beats are left alone.
+ */
+export function tidyBeats(line: string): string {
+  return line
+    .split(" ")
+    .map((token) => {
+      const parts = /^([^A-Za-z*]*)(.*?)([^A-Za-z*]*)$/.exec(token);
+      const core = parts?.[2] ?? "";
+      if (!parts || !core.includes("*")) return token;
+      const wrapped = core.length > 2 && core.startsWith("*") && core.endsWith("*");
+      if (wrapped && !core.slice(1, -1).includes("*")) return token;
+      const syllables = core.includes("*-") || core.includes("-*");
+      let clean = core.replace(/\*/g, "");
+      if (syllables) clean = clean.replace(/([A-Za-z])-(?=[a-z])/g, "$1");
+      return clean ? `${parts[1] ?? ""}*${clean}*${parts[3] ?? ""}` : token;
+    })
+    .join(" ");
+}

@@ -9,10 +9,11 @@ import { getFootball, type Football } from "./football.server";
 
 const SIMILARITY_THRESHOLD = 0.88;
 const CHANT_COLS =
-  "id, player_name, player_is_current, tune, idea, mood, lines, author_name, outlet_id, fixture_id, sing_moment, vote_count, created_at";
-const FIXTURE_COLS = "id, external_key, opponent_name, opponent_short, is_home, kickoff_at";
+  "id, player_name, player_is_current, tune, idea, mood, lines, author_name, outlet_id, fixture_id, sing_moment, vote_count, nicknames, is_demo, created_at";
+const FIXTURE_COLS =
+  "id, external_key, opponent_name, opponent_short, is_home, kickoff_at, gameweek";
 
-const linesSchema = z.array(z.string()).catch([]);
+export const linesSchema = z.array(z.string()).catch([]);
 
 export type ChantDTO = {
   id: string;
@@ -27,6 +28,8 @@ export type ChantDTO = {
   fixture_id: string | null;
   sing_moment: string;
   vote_count: number;
+  nicknames: string[];
+  is_demo: boolean;
   created_at: string;
 };
 export type FixtureDTO = {
@@ -36,16 +39,9 @@ export type FixtureDTO = {
   isHome: boolean;
   kickoffAt: string | null;
   confirmed: boolean;
+  externalKey: string;
+  gameweek: number | null;
 };
-export type ClassicDTO = {
-  id: string;
-  title: string;
-  tune: string;
-  lines: string[];
-  note: string | null;
-  is_placeholder: boolean;
-};
-
 type ChantRow = Omit<ChantDTO, "lines"> & { lines: unknown };
 function toChant(row: ChantRow): ChantDTO {
   return { ...row, lines: linesSchema.parse(row.lines) };
@@ -58,6 +54,7 @@ type FixtureRow = {
   opponent_short: string | null;
   is_home: boolean;
   kickoff_at: string | null;
+  gameweek: number | null;
 };
 function toFixture(row: FixtureRow): FixtureDTO {
   return {
@@ -67,6 +64,8 @@ function toFixture(row: FixtureRow): FixtureDTO {
     isHome: row.is_home,
     kickoffAt: row.kickoff_at,
     confirmed: row.external_key !== "fallback-next",
+    externalKey: row.external_key,
+    gameweek: row.gameweek,
   };
 }
 
@@ -127,6 +126,21 @@ export async function resolveFixture(football: Football): Promise<FixtureDTO> {
   return toFixture(fallback);
 }
 
+/** The fixture kicking off between two moments, if we have one saved. */
+export async function fetchFixtureBetween(fromIso: string, toIso: string): Promise<FixtureDTO | null> {
+  const { data, error } = await supabase
+    .from("fixtures")
+    .select(FIXTURE_COLS)
+    .neq("external_key", "fallback-next")
+    .gte("kickoff_at", fromIso)
+    .lte("kickoff_at", toIso)
+    .order("kickoff_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) console.error("[fixtures] window lookup failed", error.message);
+  return data ? toFixture(data) : null;
+}
+
 export async function listChantsForFixture(fixtureId: string): Promise<ChantDTO[]> {
   const { data, error } = await supabase
     .from("chants")
@@ -152,14 +166,15 @@ export async function fetchFixtureById(id: string): Promise<FixtureDTO | null> {
   return data ? toFixture(data) : null;
 }
 
-export async function listClassics(): Promise<ClassicDTO[]> {
+export async function listAllChants(): Promise<ChantDTO[]> {
   const { data, error } = await supabase
-    .from("classics")
-    .select("id, title, tune, lines, note, is_placeholder")
-    .order("sort_order", { ascending: true })
-    .order("title", { ascending: true });
+    .from("chants")
+    .select(CHANT_COLS)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: true })
+    .limit(500);
   if (error) throw new Error(error.message);
-  return (data ?? []).map((c) => ({ ...c, lines: linesSchema.parse(c.lines) }));
+  return (data ?? []).map(toChant);
 }
 
 export async function loadFixtureAndSheet() {
@@ -169,25 +184,41 @@ export async function loadFixtureAndSheet() {
   return { football, fixture, chants, song: pickSong(chants) };
 }
 
-export type EventType = "chant_created" | "vote" | "share" | "embed_view" | "sang_it";
+export type EventType =
+  | "chant_created"
+  | "vote"
+  | "share"
+  | "embed_view"
+  | "sang_it"
+  | "classic_submitted"
+  | "now_section_view"
+  | "now_card_tap"
+  | "live_moment"
+  | "alert_sent"
+  | "alert_opened";
 
 /** Every action lands in the one events table that the Noise Index will read. */
 export async function recordEvent(e: {
   type: EventType;
   chant: Pick<ChantDTO, "id" | "player_name" | "outlet_id" | "fixture_id"> | null;
+  classicId?: string | null;
+  playerName?: string | null;
   fixtureId?: string | null;
   stand?: string | null;
   matchMinute?: number | null;
+  moment?: string | null;
   deviceId?: string | null;
 }): Promise<void> {
   const { error } = await supabaseAdmin.from("events").insert({
     event_type: e.type,
     chant_id: e.chant?.id ?? null,
-    player_name: e.chant?.player_name ?? null,
+    classic_id: e.classicId ?? null,
+    player_name: e.playerName ?? e.chant?.player_name ?? null,
     outlet_id: e.chant?.outlet_id ?? null,
     fixture_id: e.fixtureId ?? e.chant?.fixture_id ?? null,
     stand: e.stand ?? null,
     match_minute: e.matchMinute ?? null,
+    moment: e.moment ?? null,
     device_id: e.deviceId ?? null,
   });
   if (error) console.error("[events] insert failed", error.message);

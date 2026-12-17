@@ -43,7 +43,7 @@ function SongSheet() {
       <PageHeading step="Step 2 · Pick it" title="Song Sheet">
         {title}
         {fixture.confirmed ? ` · ${formatKickoff(fixture.kickoffAt)}` : ""}. Tap "We'll sing it" on
-        the chants you'd belt out. The top one becomes the song for the match.
+        the chants you'd belt out. The most votes at kick-off decides what we sing.
       </PageHeading>
 
       {chants.length === 0 ? (
@@ -66,9 +66,14 @@ function SongSheet() {
                   {chant.vote_count} {chant.vote_count === 1 ? "vote" : "votes"}
                 </p>
               </div>
+              {chant.is_demo ? (
+                <p className="kicker mt-2 mr-2 inline-block border-2 border-foreground px-2 py-1">
+                  Demo
+                </p>
+              ) : null}
               {chant.id === songId ? (
                 <p className="kicker mt-2 inline-block bg-accent px-2 py-1 text-accent-foreground">
-                  {fixture.confirmed ? `The song for ${fixture.opponentName}` : "The song for the match"}
+                  Leading the vote
                 </p>
               ) : null}
               <Link to="/chant/$id" params={{ id: chant.id }} className="mt-3 block">

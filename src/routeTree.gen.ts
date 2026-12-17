@@ -10,25 +10,37 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ClassicsRouteImport } from './routes/classics'
+import { Route as LiveRouteImport } from './routes/live'
 import { Route as MatchdayRouteImport } from './routes/matchday'
+import { Route as NowRouteImport } from './routes/now'
 import { Route as SongSheetRouteImport } from './routes/song-sheet'
 import { Route as WriteRouteImport } from './routes/write'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminClassicsRouteImport } from './routes/admin.classics'
+import { Route as AdminLiveRouteImport } from './routes/admin.live'
 import { Route as ChantIdRouteImport } from './routes/chant.$id'
+import { Route as ClassicsIndexRouteImport } from './routes/classics.index'
+import { Route as ClassicsIdRouteImport } from './routes/classics.$id'
+import { Route as ApiPublicJobsLiveTickRouteImport } from './routes/api/public/jobs/live-tick'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ClassicsRoute = ClassicsRouteImport.update({
-  id: '/classics',
-  path: '/classics',
+const LiveRoute = LiveRouteImport.update({
+  id: '/live',
+  path: '/live',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MatchdayRoute = MatchdayRouteImport.update({
   id: '/matchday',
   path: '/matchday',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NowRoute = NowRouteImport.update({
+  id: '/now',
+  path: '/now',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SongSheetRoute = SongSheetRouteImport.update({
@@ -41,60 +53,150 @@ const WriteRoute = WriteRouteImport.update({
   path: '/write',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/admin/',
+  path: '/admin/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminClassicsRoute = AdminClassicsRouteImport.update({
+  id: '/admin/classics',
+  path: '/admin/classics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminLiveRoute = AdminLiveRouteImport.update({
+  id: '/admin/live',
+  path: '/admin/live',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChantIdRoute = ChantIdRouteImport.update({
   id: '/chant/$id',
   path: '/chant/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClassicsIndexRoute = ClassicsIndexRouteImport.update({
+  id: '/classics/',
+  path: '/classics/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClassicsIdRoute = ClassicsIdRouteImport.update({
+  id: '/classics/$id',
+  path: '/classics/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicJobsLiveTickRoute = ApiPublicJobsLiveTickRouteImport.update({
+  id: '/api/public/jobs/live-tick',
+  path: '/api/public/jobs/live-tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/classics': typeof ClassicsRoute
+  '/live': typeof LiveRoute
   '/matchday': typeof MatchdayRoute
+  '/now': typeof NowRoute
   '/song-sheet': typeof SongSheetRoute
   '/write': typeof WriteRoute
+  '/admin/classics': typeof AdminClassicsRoute
+  '/admin/live': typeof AdminLiveRoute
   '/chant/$id': typeof ChantIdRoute
+  '/classics/$id': typeof ClassicsIdRoute
+  '/admin/': typeof AdminIndexRoute
+  '/classics/': typeof ClassicsIndexRoute
+  '/api/public/jobs/live-tick': typeof ApiPublicJobsLiveTickRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/classics': typeof ClassicsRoute
+  '/live': typeof LiveRoute
   '/matchday': typeof MatchdayRoute
+  '/now': typeof NowRoute
   '/song-sheet': typeof SongSheetRoute
   '/write': typeof WriteRoute
+  '/admin/classics': typeof AdminClassicsRoute
+  '/admin/live': typeof AdminLiveRoute
   '/chant/$id': typeof ChantIdRoute
+  '/classics/$id': typeof ClassicsIdRoute
+  '/admin': typeof AdminIndexRoute
+  '/classics': typeof ClassicsIndexRoute
+  '/api/public/jobs/live-tick': typeof ApiPublicJobsLiveTickRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/classics': typeof ClassicsRoute
+  '/live': typeof LiveRoute
   '/matchday': typeof MatchdayRoute
+  '/now': typeof NowRoute
   '/song-sheet': typeof SongSheetRoute
   '/write': typeof WriteRoute
+  '/admin/classics': typeof AdminClassicsRoute
+  '/admin/live': typeof AdminLiveRoute
   '/chant/$id': typeof ChantIdRoute
+  '/classics/$id': typeof ClassicsIdRoute
+  '/admin/': typeof AdminIndexRoute
+  '/classics/': typeof ClassicsIndexRoute
+  '/api/public/jobs/live-tick': typeof ApiPublicJobsLiveTickRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/classics' | '/matchday' | '/song-sheet' | '/write' | '/chant/$id'
+    | '/'
+    | '/live'
+    | '/matchday'
+    | '/now'
+    | '/song-sheet'
+    | '/write'
+    | '/admin/classics'
+    | '/admin/live'
+    | '/chant/$id'
+    | '/classics/$id'
+    | '/admin/'
+    | '/classics/'
+    | '/api/public/jobs/live-tick'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/classics' | '/matchday' | '/song-sheet' | '/write' | '/chant/$id'
+  to:
+    | '/'
+    | '/live'
+    | '/matchday'
+    | '/now'
+    | '/song-sheet'
+    | '/write'
+    | '/admin/classics'
+    | '/admin/live'
+    | '/chant/$id'
+    | '/classics/$id'
+    | '/admin'
+    | '/classics'
+    | '/api/public/jobs/live-tick'
   id:
     | '__root__'
     | '/'
-    | '/classics'
+    | '/live'
     | '/matchday'
+    | '/now'
     | '/song-sheet'
     | '/write'
+    | '/admin/classics'
+    | '/admin/live'
     | '/chant/$id'
+    | '/classics/$id'
+    | '/admin/'
+    | '/classics/'
+    | '/api/public/jobs/live-tick'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  ClassicsRoute: typeof ClassicsRoute
+  LiveRoute: typeof LiveRoute
   MatchdayRoute: typeof MatchdayRoute
+  NowRoute: typeof NowRoute
   SongSheetRoute: typeof SongSheetRoute
   WriteRoute: typeof WriteRoute
+  AdminClassicsRoute: typeof AdminClassicsRoute
+  AdminLiveRoute: typeof AdminLiveRoute
   ChantIdRoute: typeof ChantIdRoute
+  ClassicsIdRoute: typeof ClassicsIdRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+  ClassicsIndexRoute: typeof ClassicsIndexRoute
+  ApiPublicJobsLiveTickRoute: typeof ApiPublicJobsLiveTickRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -106,11 +208,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/classics': {
-      id: '/classics'
-      path: '/classics'
-      fullPath: '/classics'
-      preLoaderRoute: typeof ClassicsRouteImport
+    '/live': {
+      id: '/live'
+      path: '/live'
+      fullPath: '/live'
+      preLoaderRoute: typeof LiveRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/matchday': {
@@ -118,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/matchday'
       fullPath: '/matchday'
       preLoaderRoute: typeof MatchdayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/now': {
+      id: '/now'
+      path: '/now'
+      fullPath: '/now'
+      preLoaderRoute: typeof NowRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/song-sheet': {
@@ -134,6 +243,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WriteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/': {
+      id: '/admin/'
+      path: '/admin'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/classics': {
+      id: '/admin/classics'
+      path: '/admin/classics'
+      fullPath: '/admin/classics'
+      preLoaderRoute: typeof AdminClassicsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/live': {
+      id: '/admin/live'
+      path: '/admin/live'
+      fullPath: '/admin/live'
+      preLoaderRoute: typeof AdminLiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/chant/$id': {
       id: '/chant/$id'
       path: '/chant/$id'
@@ -141,16 +271,44 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChantIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/classics/': {
+      id: '/classics/'
+      path: '/classics'
+      fullPath: '/classics/'
+      preLoaderRoute: typeof ClassicsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/classics/$id': {
+      id: '/classics/$id'
+      path: '/classics/$id'
+      fullPath: '/classics/$id'
+      preLoaderRoute: typeof ClassicsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/jobs/live-tick': {
+      id: '/api/public/jobs/live-tick'
+      path: '/api/public/jobs/live-tick'
+      fullPath: '/api/public/jobs/live-tick'
+      preLoaderRoute: typeof ApiPublicJobsLiveTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  ClassicsRoute: ClassicsRoute,
+  LiveRoute: LiveRoute,
   MatchdayRoute: MatchdayRoute,
+  NowRoute: NowRoute,
   SongSheetRoute: SongSheetRoute,
   WriteRoute: WriteRoute,
+  AdminClassicsRoute: AdminClassicsRoute,
+  AdminLiveRoute: AdminLiveRoute,
   ChantIdRoute: ChantIdRoute,
+  ClassicsIdRoute: ClassicsIdRoute,
+  AdminIndexRoute: AdminIndexRoute,
+  ClassicsIndexRoute: ClassicsIndexRoute,
+  ApiPublicJobsLiveTickRoute: ApiPublicJobsLiveTickRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

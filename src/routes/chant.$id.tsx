@@ -76,6 +76,9 @@ function ChantPage() {
           A chant for {chant.player_name}
           {chant.player_is_current ? "" : " · Fulham legend"}
         </p>
+        {chant.is_demo ? (
+          <p className="kicker mt-2 inline-block border-2 border-foreground px-2 py-1">Demo</p>
+        ) : null}
         <ChantWords lines={chant.lines} size="lg" className="mt-3" />
         <BeatsKey className="mt-4" />
         <p className="mt-4 text-sm text-muted-foreground">
@@ -112,7 +115,20 @@ function ChantPage() {
         <p className="mt-1 mb-4 text-sm text-muted-foreground">
           Send the card to your row, your group chat and the bloke who starts the songs.
         </p>
-        <ShareCard chant={chant} />
+        <ShareCard
+          card={{
+            kind: "chant",
+            id: chant.id,
+            heading: `A chant for ${chant.player_name}`,
+            lines: chant.lines,
+            plain: false,
+            tune: chant.tune,
+            credit: `Words by ${chant.author_name}`,
+            mood: chant.mood,
+            path: `/chant/${chant.id}`,
+            filename: `cottage-chant-${chant.player_name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`,
+          }}
+        />
         <Link to="/write" className={`${BTN_ACCENT} mt-8`}>
           Write your own
         </Link>

@@ -28,7 +28,8 @@ export type NowData = {
     id: number;
     name: string;
     position: string;
-    song: { kind: "chant" | "classic"; id: string; title: string; count: number } | null;
+    /** `line` is the first line of the song, so every card with a song shows its words. */
+    song: { kind: "chant" | "classic"; id: string; line: string; count: number } | null;
   }[];
   squadKnown: boolean;
   squadStale: boolean;
@@ -128,7 +129,14 @@ export async function getNowData(): Promise<NowData> {
       id: p.id,
       name: p.displayName,
       position: p.position,
-      song: top ? { kind: top.kind, id: top.id, title: top.title, count: theirs.length } : null,
+      song: top
+        ? {
+            kind: top.kind,
+            id: top.id,
+            line: top.plain ? (top.lines[0] ?? top.title) : stripBeats(top.lines[0] ?? top.title),
+            count: theirs.length,
+          }
+        : null,
     };
   });
   const squadCards = [...cards.filter((c) => c.song), ...cards.filter((c) => !c.song)];

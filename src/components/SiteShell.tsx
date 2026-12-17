@@ -33,6 +33,18 @@ export function SiteShell({ children }: { children: ReactNode }) {
               Cottage <span className="text-accent">Chants</span>
             </span>
           </Link>
+          <div className="ml-auto flex shrink-0 flex-col items-end">
+            <span className="text-[0.5625rem] font-extrabold tracking-widest text-muted-foreground uppercase">
+              Sponsored by
+            </span>
+            <img
+              src={clickhouseLogo.url}
+              alt="ClickHouse"
+              width={96}
+              height={29}
+              className="h-6 w-auto"
+            />
+          </div>
         </div>
       </header>
 

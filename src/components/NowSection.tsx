@@ -139,6 +139,10 @@ export function NowSection({ limit, heading = "h2" }: { limit?: number; heading?
 
   const items = limit ? data.items.slice(0, limit) : data.items;
   const Heading = heading;
+  const withSong = data.squadCards.flatMap((player) =>
+    player.song ? [{ player, song: player.song }] : [],
+  );
+  const noSong = data.squadCards.filter((p) => !p.song);
   return (
     <section aria-labelledby="sing-them-now" className="border-b-4 border-foreground">
       <div className="px-4 pt-8 pb-4">
@@ -179,49 +183,55 @@ export function NowSection({ limit, heading = "h2" }: { limit?: number; heading?
             </div>
           ) : null}
 
-          {data.squadCards.length > 0 ? (
-            <div className="py-6">
+          {withSong.length > 0 ? (
+            <div className="pt-6">
               <h3 className="kicker px-4">The squad and their songs</h3>
               <ul className="mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2">
-                {data.squadCards.map((p) => (
+                {withSong.map(({ player, song }) => (
+                  <li
+                    key={player.id}
+                    className="flex w-52 shrink-0 snap-start flex-col border-2 border-foreground p-3"
+                  >
+                    <p className="kicker">
+                      {player.name} <span className="text-muted-foreground">· {player.position}</span>
+                    </p>
+                    <p className="font-display mt-2 text-2xl wrap-break-word">
+                      {maskSwears(song.line)}
+                    </p>
+                    {song.count > 1 ? (
+                      <p className="mt-1 text-sm text-muted-foreground">and {song.count - 1} more</p>
+                    ) : null}
+                    <Link
+                      to="/matchday"
+                      search={song.kind === "classic" ? { classic: song.id } : { chant: song.id }}
+                      className="mt-auto pt-3 text-sm font-bold text-accent underline underline-offset-4"
+                    >
+                      Sing it
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {noSong.length > 0 ? (
+            <div className="py-6">
+              <h3 className="kicker px-4">No song yet</h3>
+              <ul className="mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-2">
+                {noSong.map((p) => (
                   <li
                     key={p.id}
-                    className="flex w-48 shrink-0 snap-start flex-col border-2 border-foreground p-3"
+                    className="flex w-44 shrink-0 snap-start flex-col border-2 border-dashed border-foreground p-3"
                   >
                     <p className="font-display text-xl wrap-break-word">{p.name}</p>
                     <p className="kicker mt-1 text-muted-foreground">{p.position}</p>
-                    {p.song ? (
-                      <>
-                        <p className="mt-3 text-sm font-bold wrap-break-word">
-                          {maskSwears(p.song.title)}
-                        </p>
-                        {p.song.count > 1 ? (
-                          <p className="text-sm text-muted-foreground">
-                            and {p.song.count - 1} more
-                          </p>
-                        ) : null}
-                        <Link
-                          to="/matchday"
-                          search={
-                            p.song.kind === "classic" ? { classic: p.song.id } : { chant: p.song.id }
-                          }
-                          className="mt-auto pt-3 text-sm font-bold text-accent underline underline-offset-4"
-                        >
-                          Sing it
-                        </Link>
-                      </>
-                    ) : (
-                      <>
-                        <p className="mt-3 text-sm text-muted-foreground">No song yet</p>
-                        <Link
-                          to="/write"
-                          search={{ player: p.name }}
-                          className="mt-auto pt-3 text-sm font-bold underline underline-offset-4"
-                        >
-                          Write the first one
-                        </Link>
-                      </>
-                    )}
+                    <Link
+                      to="/write"
+                      search={{ player: p.name }}
+                      className="mt-auto pt-3 text-sm font-bold underline underline-offset-4"
+                    >
+                      Write the first one
+                    </Link>
                   </li>
                 ))}
               </ul>
